@@ -1,0 +1,73 @@
+{% extends "lms/base.html" %}
+{% load lms_extras %}
+
+{% block title %}{{ course.name }} — {{ SITE_SHORT_NAME }}{% endblock %}
+
+{% block content %}
+<div class="breadcrumb">
+  <a href="{% url 'lms:dashboard' %}">หลักสูตรทั้งหมด</a>
+  <span class="sep">/</span>
+  <span class="current">{{ course.name }}</span>
+</div>
+
+<div class="course-hero">
+  <div class="course-hero__poster">
+    {% if course.poster %}
+      <img src="{{ course.poster.url }}" alt="โปสเตอร์ {{ course.name }}">
+    {% else %}
+      <div class="course-card__poster-fallback" style="aspect-ratio:3/4;">⬡</div>
+    {% endif %}
+  </div>
+  <div class="course-hero__info">
+    {% if not course.is_active %}
+      <span class="badge badge-hold" style="margin-bottom:0.7rem;">ฉบับร่าง — ยังไม่เผยแพร่ต่อสาธารณะ</span>
+    {% endif %}
+    <h1>{{ course.name }}</h1>
+    <div class="course-hero__tags">
+      {% if course.age_range %}<span class="badge badge-basic">🎯 {{ course.age_range }}</span>{% endif %}
+      {% if course.schedule %}<span class="badge badge-default">🗓️ {{ course.schedule }}</span>{% endif %}
+      <span class="badge badge-default">📚 {{ levels|length }} เลเวล · {{ course.total_periods }} คาบเรียน</span>
+    </div>
+    {% if course.description %}<p>{{ course.description|linebreaksbr }}</p>{% endif %}
+
+    {% if is_staff_viewer %}
+      <div class="row-actions" style="margin-top:0.6rem;">
+        <a href="{% url 'admin:lms_course_change' course.pk %}" class="btn btn-outline btn-sm" target="_blank" rel="noopener">✏️ แก้ไขคอร์สนี้ (Admin)</a>
+      </div>
+    {% elif not user.is_authenticated %}
+      <div class="row-actions" style="margin-top:0.6rem;">
+        <button type="button" class="btn btn-primary" onclick="openModal('enrollModal')">📝 สมัครเรียนคอร์สนี้</button>
+        <a href="{% url 'lms:login' %}?role=student" class="btn btn-outline">มีบัญชีอยู่แล้ว? เข้าสู่ระบบ</a>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="section-head">
+  <div>
+    <h2>เลเวลทั้งหมด</h2>
+    <p>เรียงลำดับจากพื้นฐาน (Basic) ไปจนถึงขั้นสูง (Advanced)</p>
+  </div>
+</div>
+
+<div class="level-grid">
+  {% for level in levels %}
+    <div class="level-card {% if level.category == 'intermediate' %}is-intermediate{% elif level.category == 'advanced' %}is-advanced{% endif %} {% if level.id not in unlocked_level_ids and not is_staff_viewer %}is-locked{% endif %}">
+      <span class="badge {{ level.category|level_badge }}">{{ level.get_category_display }}</span>
+      <div class="level-card__code">{{ level.code }}</div>
+      {% if level.name %}<div>{{ level.name }}</div>{% endif %}
+      <div style="font-size:0.82rem;color:var(--text-muted);">{{ level.period_count }} คาบเรียน</div>
+
+      {% if is_staff_viewer or level.id in unlocked_level_ids %}
+        <a href="{{ level.get_absolute_url }}" class="btn btn-primary btn-sm">เข้าดูคาบเรียน →</a>
+      {% elif user.is_authenticated %}
+        <div class="level-card__lock">🔒 ยังไม่ได้รับสิทธิ์เข้าเลเวลนี้</div>
+      {% else %}
+        <a href="{% url 'lms:login' %}?role=student" class="btn btn-outline btn-sm">เข้าสู่ระบบเพื่อดูเนื้อหา</a>
+      {% endif %}
+    </div>
+  {% empty %}
+    <p>ยังไม่มีเลเวลสำหรับคอร์สนี้</p>
+  {% endfor %}
+</div>
+{% endblock %}

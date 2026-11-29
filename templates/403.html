@@ -1,0 +1,10 @@
+{% extends "lms/base.html" %}
+{% block title %}ไม่มีสิทธิ์เข้าถึง — {{ SITE_SHORT_NAME }}{% endblock %}
+{% block content %}
+<div class="locked-banner">
+  <div class="locked-icon">🚫</div>
+  <h2>ไม่มีสิทธิ์เข้าถึงหน้านี้</h2>
+  <p>{{ exception|default:"บัญชีของคุณไม่มีสิทธิ์เข้าถึงหน้านี้ กรุณาติดต่อผู้ดูแลระบบหากคิดว่านี่คือความผิดพลาด" }}</p>
+  <a href="{% url 'lms:dashboard' %}" class="btn btn-primary" style="margin-top:1rem;">← กลับหน้าแรก</a>
+</div>
+{% endblock %}

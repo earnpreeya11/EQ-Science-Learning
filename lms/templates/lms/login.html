@@ -1,0 +1,61 @@
+{% extends "lms/base.html" %}
+
+{% block title %}เข้าสู่ระบบ — {{ SITE_SHORT_NAME }}{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="auth-card__logo">
+      <span class="brand-mark">⬡</span>
+    </div>
+
+    <div class="auth-role-tabs">
+      <a href="?role=student{% if next %}&next={{ next|urlencode }}{% endif %}"
+         class="auth-role-tab {% if login_role == 'student' %}is-active{% endif %}">นักเรียน</a>
+      <a href="?role=teacher{% if next %}&next={{ next|urlencode }}{% endif %}"
+         class="auth-role-tab {% if login_role == 'teacher' %}is-active{% endif %}">คุณครู / เจ้าหน้าที่</a>
+    </div>
+
+    {% if login_role == 'teacher' %}
+      <h1>เข้าสู่ระบบสำหรับคุณครู</h1>
+      <p class="sub">สำหรับคุณครูและเจ้าหน้าที่ผู้ดูแลระบบ EQ.Science Center</p>
+    {% else %}
+      <h1>เข้าสู่ระบบสำหรับนักเรียน</h1>
+      <p class="sub">กรุณากรอกชื่อผู้ใช้และรหัสผ่านที่ได้รับจากทางโรงเรียน</p>
+    {% endif %}
+
+    {% if form.non_field_errors %}
+      <div class="alert alert-error" style="margin-bottom:1rem;">
+        {% for error in form.non_field_errors %}{{ error }}{% if not forloop.last %}<br>{% endif %}{% endfor %}
+      </div>
+    {% endif %}
+
+    <form method="post">
+      {% csrf_token %}
+
+      <div class="field">
+        {{ form.username.label_tag }}
+        {{ form.username }}
+        {% if form.username.errors %}
+          <div class="field-errors">{% for error in form.username.errors %}{{ error }}{% endfor %}</div>
+        {% endif %}
+      </div>
+
+      <div class="field">
+        {{ form.password.label_tag }}
+        {{ form.password }}
+        {% if form.password.errors %}
+          <div class="field-errors">{% for error in form.password.errors %}{{ error }}{% endfor %}</div>
+        {% endif %}
+      </div>
+
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="btn btn-primary btn-block btn-lg">เข้าสู่ระบบ</button>
+    </form>
+
+    <p style="text-align:center;margin-top:1.4rem;font-size:0.82rem;color:var(--text-muted);">
+      ลืมรหัสผ่าน? กรุณาติดต่อผู้ดูแลระบบ (แอดมิน) &nbsp;·&nbsp; โทร. 081-491-9359
+    </p>
+  </div>
+</div>
+{% endblock %}

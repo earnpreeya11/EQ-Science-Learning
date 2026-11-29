@@ -1,0 +1,10 @@
+{% extends "lms/base.html" %}
+{% block title %}ไม่พบหน้านี้ — {{ SITE_SHORT_NAME }}{% endblock %}
+{% block content %}
+<div class="locked-banner">
+  <div class="locked-icon">🔍</div>
+  <h2>ไม่พบหน้าที่คุณต้องการ</h2>
+  <p>ลิงก์นี้อาจถูกลบไปแล้ว หรือพิมพ์ที่อยู่ไม่ถูกต้อง</p>
+  <a href="{% url 'lms:dashboard' %}" class="btn btn-primary" style="margin-top:1rem;">← กลับหน้าแรก</a>
+</div>
+{% endblock %}

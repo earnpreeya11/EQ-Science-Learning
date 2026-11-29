@@ -1,0 +1,104 @@
+{% extends "lms/base.html" %}
+{% load lms_extras %}
+
+{% block title %}รายงาน 3.2 — แยกตามคลาสและนักเรียน — {{ SITE_SHORT_NAME }}{% endblock %}
+
+{% block content %}
+<div class="section-head">
+  <div>
+    <h1>รายงาน 3.2 — แยกตามคลาสและนักเรียน</h1>
+    <p>กรองข้อมูลตามหลักสูตร ระดับ สถานะนักเรียน สถานะความคืบหน้า และช่วงวันที่</p>
+  </div>
+</div>
+
+<form method="get" class="filter-bar">
+  {% if form.errors %}
+    <div class="alert alert-error" style="margin-bottom:1rem;">กรุณาตรวจสอบเงื่อนไขการกรอง มีบางช่องไม่ถูกต้อง (เช่น รูปแบบวันที่)</div>
+  {% endif %}
+  <div class="filter-grid">
+    <div class="field" style="margin-bottom:0;">
+      {{ form.course.label_tag }}
+      {{ form.course }}
+    </div>
+    <div class="field" style="margin-bottom:0;">
+      {{ form.level_category.label_tag }}
+      {{ form.level_category }}
+    </div>
+    <div class="field" style="margin-bottom:0;">
+      {{ form.student_status.label_tag }}
+      {{ form.student_status }}
+    </div>
+    <div class="field" style="margin-bottom:0;">
+      {{ form.progress_status.label_tag }}
+      {{ form.progress_status }}
+    </div>
+    <div class="field" style="margin-bottom:0;">
+      {{ form.date_from.label_tag }}
+      {{ form.date_from }}
+    </div>
+    <div class="field" style="margin-bottom:0;">
+      {{ form.date_to.label_tag }}
+      {{ form.date_to }}
+    </div>
+  </div>
+  <div class="filter-actions">
+    <button type="submit" class="btn btn-primary">🔍 Preview</button>
+    <a href="{% url 'lms:report_3_2_print' %}?{{ query_no_page }}" class="btn btn-navy" target="_blank" rel="noopener">🖨️ Print PDF</a>
+    <a href="{% url 'lms:report_3_2' %}" class="btn btn-outline">ล้างตัวกรอง</a>
+  </div>
+</form>
+
+<div class="report-summary-bar">
+  <span>พบทั้งหมด {{ total_count }} รายการ</span>
+  {% if page_obj.paginator.num_pages > 1 %}<span>หน้า {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>{% endif %}
+</div>
+
+<div class="report-table-wrap">
+  <table class="report-table">
+    <thead>
+      <tr>
+        <th>ลำดับ</th><th>รหัสนักเรียน</th><th>ชื่อนักเรียน</th><th>หลักสูตร</th><th>เลเวล</th>
+        <th>คาบเรียน</th><th>สถานะ VDO</th><th>เวลาเริ่ม / สิ้นสุด</th><th>Hold Date Time</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in page_obj %}
+      <tr>
+        <td>{{ forloop.counter0|add:page_obj.start_index }}</td>
+        <td>{{ row.student.student_code }}</td>
+        <td>{{ row.student.full_name }}</td>
+        <td>{{ row.period.level.course.name }}</td>
+        <td><span class="badge {{ row.period.level.category|level_badge }}">{{ row.period.level.code }}</span></td>
+        <td>คาบที่ {{ row.period.number }}</td>
+        <td><span class="badge {{ row.status|status_badge }}">{{ row.get_status_display }}</span></td>
+        <td style="font-size:0.84rem;">
+          เริ่ม: {{ row.start_datetime|thai_datetime }}
+          {% if row.stop_datetime %}<br>สิ้นสุด: {{ row.stop_datetime|thai_datetime }}{% endif %}
+        </td>
+        <td>{% if row.hold_datetime %}{{ row.hold_datetime|thai_datetime }}{% else %}—{% endif %}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="9" class="report-empty">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if page_obj.paginator.num_pages > 1 %}
+<div class="pagination">
+  {% if page_obj.has_previous %}
+    <a href="?{{ query_no_page }}&page={{ page_obj.previous_page_number }}">‹ ก่อนหน้า</a>
+  {% endif %}
+  {% for num in page_obj.paginator.page_range %}
+    {% if num == page_obj.number %}
+      <span class="current">{{ num }}</span>
+    {% elif num > page_obj.number|add:"-3" and num < page_obj.number|add:"3" %}
+      <a href="?{{ query_no_page }}&page={{ num }}">{{ num }}</a>
+    {% endif %}
+  {% endfor %}
+  {% if page_obj.has_next %}
+    <a href="?{{ query_no_page }}&page={{ page_obj.next_page_number }}">ถัดไป ›</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

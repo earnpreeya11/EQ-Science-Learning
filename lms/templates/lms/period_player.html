@@ -1,0 +1,357 @@
+{% extends "lms/base.html" %}
+{% load lms_extras %}
+
+{% block title %}คาบที่ {{ period.number }} — {{ level.code }} — {{ SITE_SHORT_NAME }}{% endblock %}
+
+{% block content %}
+{% with info=period.video_info %}
+<div class="breadcrumb">
+  <a href="{% url 'lms:dashboard' %}">หลักสูตรทั้งหมด</a>
+  <span class="sep">/</span>
+  <a href="{{ course.get_absolute_url }}">{{ course.name }}</a>
+  <span class="sep">/</span>
+  <a href="{{ level.get_absolute_url }}">{{ level.code }}</a>
+  <span class="sep">/</span>
+  <span class="current">คาบที่ {{ period.number }}</span>
+</div>
+
+<div class="section-head">
+  <div>
+    <h1>คาบที่ {{ period.number }}{% if period.title %} — {{ period.title }}{% endif %}</h1>
+    <p>{{ course.name }} · {{ level.code }}{% if level.name %} — {{ level.name }}{% endif %}</p>
+  </div>
+  {% if user.is_staff %}
+  <div class="row-actions no-print">
+    <a href="{% url 'lms:staff_level_periods' course.slug level.code %}" class="btn btn-outline btn-sm">🔗 แนบ/แก้ไขลิงก์คาบนี้</a>
+  </div>
+  {% endif %}
+</div>
+
+<div class="player-layout">
+  <div>
+    <div class="player-wrap" data-kind="{{ info.kind }}">
+      {% if info.kind == 'file' %}
+        <video id="lesson-video" class="player-video" src="{{ info.url }}" playsinline preload="metadata"></video>
+      {% elif info.kind == 'youtube' %}
+        <div class="player-video player-embed"><div id="ytPlayer" data-video-id="{{ info.video_id }}"></div></div>
+      {% elif info.kind == 'embed' %}
+        <iframe id="lesson-embed" class="player-video player-embed" src="{{ info.embed_url }}"
+                title="เนื้อหาคาบที่ {{ period.number }}" allow="autoplay; fullscreen; picture-in-picture"
+                allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      {% elif info.kind == 'link' %}
+        <div class="player-empty">
+          <div class="icon">🔗</div>
+          <p>เนื้อหาคาบนี้อยู่ที่ลิงก์ภายนอก ({{ info.provider }})<br>กดปุ่มด้านล่างเพื่อเปิดดูในแท็บใหม่</p>
+          <a id="openLinkBtn" class="btn btn-primary" href="{{ info.url }}" target="_blank" rel="noopener noreferrer">🔗 เปิดเนื้อหาคาบนี้</a>
+        </div>
+      {% else %}
+        <div class="player-empty">
+          <div class="icon">🎬</div>
+          <p>ยังไม่มีเนื้อหาสำหรับคาบเรียนนี้<br>ผู้ดูแลระบบสามารถแนบลิงก์ได้ที่เมนู "แนบลิงก์คาบเรียน"</p>
+        </div>
+      {% endif %}
+
+      <div class="player-controls">
+        {% if info.kind == 'file' or info.kind == 'youtube' %}
+        <button type="button" id="playPauseBtn" class="player-play-btn" aria-label="เล่น/หยุดวิดีโอ">▶</button>
+        <div class="player-progress-track" id="progressTrack">
+          <div class="player-progress-fill" id="progressFill"></div>
+        </div>
+        {% endif %}
+        <span class="player-status-pill" id="statusPill">ยังไม่เริ่มเรียน</span>
+      </div>
+    </div>
+
+    {% if info.kind != 'file' %}
+    <div class="row-actions" style="margin-top:1rem;">
+      {% if info.kind == 'embed' or info.kind == '' %}
+        <button type="button" id="manualStartBtn" class="btn btn-primary">▶️ เริ่มเรียน</button>
+      {% endif %}
+      <button type="button" id="manualCompleteBtn" class="btn btn-outline" disabled>✅ เรียนจบคาบนี้แล้ว</button>
+      {% if info.kind == 'youtube' or info.kind == 'embed' %}
+        <a href="{{ info.url }}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm">เปิดในแท็บใหม่ ↗</a>
+      {% endif %}
+    </div>
+    <p class="player-hint">
+      {% if info.kind == 'youtube' %}ระบบจะบันทึกการเรียนให้อัตโนมัติเมื่อกดเล่น และบันทึกว่าเรียนจบเมื่อดูถึงตอนท้ายของวิดีโอ
+      {% elif info.kind == 'embed' %}กดดูเนื้อหาด้านบน เมื่อดูจบแล้วให้กดปุ่ม "เรียนจบคาบนี้แล้ว"
+      {% elif info.kind == 'link' %}กด "เปิดเนื้อหาคาบนี้" เพื่อดูเนื้อหา เมื่อดูจบแล้วกลับมากดปุ่ม "เรียนจบคาบนี้แล้ว"
+      {% endif %}
+    </p>
+    {% endif %}
+
+    {% if not is_tracked %}
+      <p style="font-size:0.82rem;color:var(--text-muted);margin-top:0.7rem;">
+        🔍 โหมดพรีวิวแอดมิน — บัญชีนี้ไม่มีข้อมูลนักเรียนผูกอยู่ ระบบจะไม่บันทึกเวลาเรียน
+      </p>
+    {% elif last_session %}
+      <p style="font-size:0.82rem;color:var(--text-muted);margin-top:0.7rem;">
+        เข้าเรียนล่าสุด: {{ last_session.start_datetime|thai_datetime }}
+        {% if last_session.status == 'success' %} · เรียนจบแล้ว ✓{% elif last_session.is_interrupted %} · ครั้งก่อนถูกขัดจังหวะกลางคัน{% endif %}
+      </p>
+    {% endif %}
+
+    {% if period.description %}
+      <div class="surface-card" style="margin-top:1.2rem;">
+        <h3>รายละเอียดคาบเรียน</h3>
+        <p style="margin:0;">{{ period.description|linebreaksbr }}</p>
+      </div>
+    {% endif %}
+
+    {% if period.material_file %}
+      <div class="surface-card" style="margin-top:1.2rem;">
+        <strong>📎 ไฟล์ประกอบการเรียน</strong>
+        <p style="margin:0.5rem 0 0;"><a href="{{ period.material_file.url }}" target="_blank" rel="noopener">ดาวน์โหลดไฟล์ประกอบการสอน</a></p>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="player-side-panel">
+    <div class="surface-card">
+      <h3 style="margin-bottom:0.8rem;">คาบเรียนในเลเวล {{ level.code }}</h3>
+      <div class="period-nav-list">
+        {% for p in periods_in_level %}
+          <a href="{{ p.get_absolute_url }}" class="period-nav-item {% if p.id == period.id %}is-current{% endif %}">
+            <span class="dot"></span>
+            <span>คาบที่ {{ p.number }}{% if p.title %} — {{ p.title }}{% endif %}</span>
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endwith %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  "use strict";
+
+  // ประเภทเนื้อหาของคาบนี้: file | youtube | embed | link | "" (ยังไม่มีเนื้อหา)
+  var kind = "{{ period.video_info.kind }}";
+  var startUrl = "{% url 'lms:api_session_start' period.id %}";
+  var completeUrl = "{% url 'lms:api_session_complete' period.id %}";
+  var beaconUrl = "{% url 'lms:api_session_beacon' period.id %}";
+  var csrfToken = "{{ csrf_token }}";
+
+  {% if last_session %}
+  var initialStatus = "{{ last_session.status }}";
+  {% else %}
+  var initialStatus = "";
+  {% endif %}
+
+  var video = document.getElementById("lesson-video");
+  var embedFrame = document.getElementById("lesson-embed");
+  var playBtn = document.getElementById("playPauseBtn");
+  var progressFill = document.getElementById("progressFill");
+  var progressTrack = document.getElementById("progressTrack");
+  var statusPill = document.getElementById("statusPill");
+  var manualStartBtn = document.getElementById("manualStartBtn");
+  var manualCompleteBtn = document.getElementById("manualCompleteBtn");
+  var openLinkBtn = document.getElementById("openLinkBtn");
+
+  var sessionId = null;
+  var started = false;
+  var completed = false;
+  var startPromise = null;
+
+  function setStatusPill(text) {
+    if (statusPill) statusPill.textContent = text;
+  }
+
+  function postForm(url) {
+    var fd = new FormData();
+    fd.append("csrfmiddlewaretoken", csrfToken);
+    if (sessionId) fd.append("session_id", sessionId);
+    return fetch(url, { method: "POST", body: fd, credentials: "same-origin" });
+  }
+
+  // ---- เริ่มเซสชันการเรียน (Stamp เวลา Start ทันทีที่ฝั่ง Server) ----
+  function startSession() {
+    if (started) return startPromise || Promise.resolve();
+    started = true;
+    setStatusPill("กำลังเรียน...");
+    if (playBtn) playBtn.textContent = "⏸";
+    if (manualStartBtn) manualStartBtn.disabled = true;
+    if (manualCompleteBtn) manualCompleteBtn.disabled = false;
+    startPromise = postForm(startUrl)
+      .then(function (r) { return r.json(); })
+      .then(function (data) { if (data && data.session_id) sessionId = data.session_id; })
+      .catch(function () { /* เงียบไว้ ไม่รบกวนผู้เรียน */ });
+    return startPromise;
+  }
+
+  // ---- เรียนจบคาบ (Stamp สถานะ Success + เวลา Stop) ----
+  function completeSession() {
+    if (completed || !started) return;
+    completed = true;
+    setStatusPill("เรียนจบคาบนี้แล้ว (Success) ✓");
+    if (progressFill) progressFill.style.width = "100%";
+    if (playBtn) playBtn.textContent = "↻";
+    if (manualCompleteBtn) manualCompleteBtn.disabled = true;
+    // รอให้คำสั่ง "เริ่ม" ส่งถึงเซิร์ฟเวอร์ก่อน แล้วค่อยส่งคำสั่ง "จบ" (กันลำดับสลับกัน)
+    return (startPromise || Promise.resolve())
+      .then(function () { return postForm(completeUrl); })
+      .catch(function () {});
+  }
+
+  // ---- ดักจับการปิด/ออกจากหน้าจอกลางคัน ----
+  // Stamp Stop Date Time คู่กับ Hold Date Time ทันที (ค่าเริ่มต้น Hold Date Time = None)
+  // ใช้ navigator.sendBeacon เพราะทำงานได้แน่นอนแม้หน้าเว็บกำลังจะถูกปิด
+  function sendBeaconOnLeave() {
+    if (!started || completed) return;
+    var fd = new FormData();
+    fd.append("csrfmiddlewaretoken", csrfToken);
+    if (sessionId) fd.append("session_id", sessionId);
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(beaconUrl, fd);
+    } else {
+      postForm(beaconUrl);
+    }
+  }
+
+  // ตัวเลขเวลา/นับถอยหลังจะไม่ถูกแสดงในทุกประเภทเนื้อหา — มีแค่แถบ progress ตามเปอร์เซ็นต์เท่านั้น
+
+  // ===== 1) ไฟล์วิดีโอตรงๆ (.mp4 ฯลฯ) =====
+  if (kind === "file" && video) {
+    video.addEventListener("play", startSession);
+    video.addEventListener("pause", function () {
+      if (playBtn && !video.ended) playBtn.textContent = "▶";
+    });
+    video.addEventListener("timeupdate", function () {
+      if (video.duration && progressFill) {
+        progressFill.style.width = ((video.currentTime / video.duration) * 100) + "%";
+      }
+    });
+    video.addEventListener("ended", completeSession);
+
+    if (playBtn) {
+      playBtn.addEventListener("click", function () {
+        if (video.paused || video.ended) { video.play(); } else { video.pause(); }
+      });
+    }
+    if (progressTrack) {
+      progressTrack.addEventListener("click", function (e) {
+        if (!video.duration) return;
+        var rect = progressTrack.getBoundingClientRect();
+        var ratio = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
+        video.currentTime = ratio * video.duration;
+      });
+    }
+  }
+
+  // ===== 2) YouTube — ใช้ YouTube IFrame API ซ่อนแถบควบคุม/ตัวเลขเวลาของ YouTube แล้วใช้ตัวควบคุมของระบบแทน =====
+  else if (kind === "youtube") {
+    var holder = document.getElementById("ytPlayer");
+    var ytPlayer = null;
+    var ticker = null;
+
+    var stopTicker = function () {
+      if (ticker) { clearInterval(ticker); ticker = null; }
+    };
+    var startTicker = function () {
+      if (ticker) return;
+      ticker = setInterval(function () {
+        if (!ytPlayer || !ytPlayer.getDuration || !progressFill) return;
+        var d = ytPlayer.getDuration();
+        if (d > 0) progressFill.style.width = ((ytPlayer.getCurrentTime() / d) * 100) + "%";
+      }, 500);
+    };
+
+    window.onYouTubeIframeAPIReady = function () {
+      ytPlayer = new YT.Player("ytPlayer", {
+        videoId: holder.getAttribute("data-video-id"),
+        host: "https://www.youtube-nocookie.com",
+        width: "100%",
+        height: "100%",
+        playerVars: { controls: 0, rel: 0, modestbranding: 1, playsinline: 1, disablekb: 1, iv_load_policy: 3 },
+        events: {
+          onStateChange: function (e) {
+            if (e.data === 1) {            // กำลังเล่น
+              startSession();
+              if (playBtn) playBtn.textContent = "⏸";
+              startTicker();
+            } else if (e.data === 2) {     // หยุดชั่วคราว
+              if (playBtn) playBtn.textContent = "▶";
+            } else if (e.data === 0) {     // เล่นจบ
+              stopTicker();
+              if (progressFill) progressFill.style.width = "100%";
+              completeSession();
+            }
+          }
+        }
+      });
+    };
+
+    if (playBtn) {
+      playBtn.addEventListener("click", function () {
+        if (!ytPlayer || !ytPlayer.getPlayerState) return;
+        if (ytPlayer.getPlayerState() === 1) { ytPlayer.pauseVideo(); } else { ytPlayer.playVideo(); }
+      });
+    }
+    if (progressTrack) {
+      progressTrack.addEventListener("click", function (e) {
+        if (!ytPlayer || !ytPlayer.getDuration) return;
+        var d = ytPlayer.getDuration();
+        if (!d) return;
+        var rect = progressTrack.getBoundingClientRect();
+        var ratio = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
+        ytPlayer.seekTo(ratio * d, true);
+      });
+    }
+
+    var apiScript = document.createElement("script");
+    apiScript.src = "https://www.youtube.com/iframe_api";
+    apiScript.onerror = function () {
+      // โหลดตัวเล่น YouTube ไม่ได้ (เช่น เครือข่ายบล็อก) → ให้ใช้ปุ่มเปิดในแท็บใหม่ + ปุ่มเรียนจบแทน
+      setStatusPill("เปิดวิดีโอในแท็บใหม่ แล้วกลับมากด “เรียนจบคาบนี้แล้ว”");
+      if (manualCompleteBtn) manualCompleteBtn.disabled = false;
+    };
+    document.head.appendChild(apiScript);
+  }
+
+  // ===== 3) ฝังเนื้อหา (Google Drive / Slides / Vimeo) =====
+  else if (kind === "embed") {
+    if (manualStartBtn) manualStartBtn.addEventListener("click", startSession);
+    // เมื่อผู้เรียนคลิกเข้าไปในกรอบเนื้อหา เบราว์เซอร์จะย้ายโฟกัสไปที่ iframe → ถือว่าเริ่มเรียน
+    window.addEventListener("blur", function () {
+      setTimeout(function () {
+        if (embedFrame && document.activeElement === embedFrame) startSession();
+      }, 0);
+    });
+  }
+
+  // ===== 4) ลิงก์ภายนอก / ยังไม่มีเนื้อหา =====
+  else {
+    if (manualStartBtn) manualStartBtn.addEventListener("click", startSession);
+    if (openLinkBtn) openLinkBtn.addEventListener("click", startSession);
+  }
+
+  // ปุ่ม "เรียนจบคาบนี้แล้ว" (ใช้ได้ทุกประเภทที่ไม่ใช่ไฟล์วิดีโอตรงๆ)
+  if (manualCompleteBtn) {
+    manualCompleteBtn.addEventListener("click", function () {
+      startSession().then(completeSession);
+    });
+  }
+
+  // ถ้าเคยเรียนคาบนี้จบแล้ว ให้แสดงสถานะ Success ตั้งแต่เปิดหน้า
+  if (initialStatus === "success") {
+    started = true;
+    completed = true;
+    if (progressFill) progressFill.style.width = "100%";
+    if (playBtn) playBtn.textContent = "↻";
+    setStatusPill("เรียนจบคาบนี้แล้ว (Success) ✓");
+    if (manualStartBtn) manualStartBtn.disabled = true;
+    if (manualCompleteBtn) manualCompleteBtn.disabled = true;
+  }
+
+  // การสลับแท็บ = ออกจากหน้าจอกลางคัน ยกเว้นประเภท "ลิงก์ภายนอก" ที่ผู้เรียนต้องสลับไปอ่านในแท็บอื่นเป็นปกติ
+  var trackVisibility = (kind !== "link");
+  document.addEventListener("visibilitychange", function () {
+    if (trackVisibility && document.visibilityState === "hidden") sendBeaconOnLeave();
+  });
+  window.addEventListener("pagehide", sendBeaconOnLeave);
+})();
+</script>
+{% endblock %}

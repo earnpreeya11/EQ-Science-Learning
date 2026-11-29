@@ -1,0 +1,85 @@
+{% extends "lms/base.html" %}
+{% load lms_extras %}
+
+{% block title %}แนบลิงก์ {{ level.code }} — {{ course.name }} — {{ SITE_SHORT_NAME }}{% endblock %}
+
+{% block content %}
+<div class="breadcrumb">
+  <a href="{% url 'lms:staff_content' %}">แนบลิงก์คาบเรียน</a>
+  <span class="sep">/</span>
+  <span>{{ course.name }}</span>
+  <span class="sep">/</span>
+  <span class="current">{{ level.code }}</span>
+</div>
+
+<div class="section-head">
+  <div>
+    <span class="badge {{ level.category|level_badge }}">{{ level.get_category_display }}</span>
+    <h1 style="margin-top:0.5rem;">แนบลิงก์คาบเรียน — {{ level.code }}</h1>
+    <p>{{ course.name }}</p>
+  </div>
+  <div class="row-actions">
+    <a href="{{ level.get_absolute_url }}" class="btn btn-outline">👀 ดูหน้าที่นักเรียนเห็น</a>
+  </div>
+</div>
+
+<div class="surface-card help-box">
+  <strong>วิธีใช้</strong>
+  <ol>
+    <li>คัดลอกลิงก์ของวิดีโอ/สไลด์/เอกสาร แล้ววางในช่อง "ลิงก์เนื้อหาคาบเรียน" ของคาบที่ต้องการ (ช่องไหนไม่ใช้ปล่อยว่างไว้ได้)</li>
+    <li>กดปุ่ม <strong>"บันทึกลิงก์ทั้งหมด"</strong> ด้านล่างสุด — นักเรียนที่ปลดล็อกเลเวลนี้แล้วจะกดดูได้ทันที</li>
+  </ol>
+  <ul>
+    <li><strong>YouTube</strong> — ฝังเล่นในหน้าเรียนและบันทึกเวลาให้อัตโนมัติ (วิดีโอต้องไม่ปิดการฝัง และตั้งเป็นสาธารณะหรือ "ไม่แสดงในรายการ")</li>
+    <li><strong>Google Drive / Google Slides</strong> — ต้องตั้งการแชร์เป็น <strong>"ทุกคนที่มีลิงก์" (Anyone with the link) → ผู้ดู</strong> ไม่เช่นนั้นนักเรียนจะเปิดไม่ได้</li>
+    <li><strong>ไฟล์ .mp4 / ลิงก์เว็บอื่นๆ</strong> — ไฟล์วิดีโอเล่นในระบบได้เลย ส่วนเว็บอื่นจะขึ้นปุ่ม "เปิดเนื้อหาคาบนี้" ให้นักเรียนกดเปิดในแท็บใหม่</li>
+  </ul>
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  {{ formset.management_form }}
+
+  {% if formset.non_form_errors %}
+    <div class="alert alert-error">{{ formset.non_form_errors }}</div>
+  {% endif %}
+
+  <div class="link-editor">
+    {% for row in rows %}
+      {{ row.form.id }}
+      {% with info=row.period.video_info %}
+      <div class="link-editor__row {% if row.form.errors %}has-error{% endif %}">
+        <div class="link-editor__num">{{ row.period.number }}</div>
+
+        <div class="link-editor__fields">
+          <div class="field">
+            <label for="{{ row.form.title.id_for_label }}">หัวข้อคาบที่ {{ row.period.number }}</label>
+            {{ row.form.title }}
+            {{ row.form.title.errors }}
+          </div>
+          <div class="field">
+            <label for="{{ row.form.video_url.id_for_label }}">ลิงก์เนื้อหาคาบเรียน</label>
+            {{ row.form.video_url }}
+            {{ row.form.video_url.errors }}
+          </div>
+        </div>
+
+        <div class="link-editor__status">
+          {% if info.kind %}
+            <span class="badge badge-success">{{ info.icon }} {{ info.provider }}</span>
+            <a href="{{ info.url }}" target="_blank" rel="noopener noreferrer">ทดสอบเปิดลิงก์ ↗</a>
+          {% else %}
+            <span class="badge badge-default">ยังไม่มีลิงก์</span>
+          {% endif %}
+        </div>
+      </div>
+      {% endwith %}
+    {% endfor %}
+  </div>
+
+  <div class="sticky-save">
+    <button type="submit" class="btn btn-primary btn-lg">💾 บันทึกลิงก์ทั้งหมด</button>
+    <a href="{% url 'lms:staff_content' %}" class="btn btn-ghost">← กลับไปเลือกเลเวลอื่น</a>
+  </div>
+</form>
+{% endblock %}

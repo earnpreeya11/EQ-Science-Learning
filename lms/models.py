@@ -1,0 +1,323 @@
+"""
+models.py — โครงสร้างฐานข้อมูลระบบคอร์สเรียน EQ.Science Center
+
+โครงสร้างหลัก:
+    Course (คอร์สเรียน)
+      └── Level (เลเวล: Basic / Intermediate / Advanced, เช่น L1.1-L1.3)
+            └── Period (คาบเรียนย่อย 1-12 คาบ ต่อเลเวล)
+
+    StudentProfile (ข้อมูลนักเรียน ต่อยอดจาก django.contrib.auth.User)
+      └── Enrollment (สถานะนักเรียนต่อคอร์ส: Active / Hold / Drop)
+      └── CourseLevelAccess (สิทธิ์การเข้าถึงเลเวล - ปลดล็อกทีละเลเวล)
+      └── LearningSession (บันทึกการเข้าเรียนแต่ละคาบ + สถานะวิดีโอ)
+"""
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.text import slugify
+
+
+# จำนวนวันสูงสุดที่อนุญาตให้ "Hold" สถานะนักเรียนได้ (อิงตาม 2 เดือน ~ 62 วัน)
+MAX_HOLD_DAYS = 62
+
+
+class Course(models.Model):
+    """คอร์สเรียน เช่น 'IoT อัจฉริยะและการเขียนโปรแกรมภาษา C', 'Micro:bit', 'Python Data Science' ฯลฯ"""
+
+    name = models.CharField("ชื่อคอร์ส", max_length=200)
+    slug = models.SlugField("Slug (URL)", max_length=220, unique=True, blank=True)
+    description = models.TextField("รายละเอียดคอร์ส", blank=True)
+    age_range = models.CharField(
+        "ช่วงอายุ / กลุ่มเป้าหมาย", max_length=150, blank=True,
+        help_text="เช่น มัธยมต้น - มหาวิทยาลัย, ป.5 - มัธยมปลาย, เด็ก 4-6 ปี",
+    )
+    schedule = models.CharField(
+        "รอบเรียน", max_length=200, blank=True,
+        help_text="เช่น เสาร์ 10:00-12:00 น. / อาทิตย์ 15:30-17:30 น.",
+    )
+    poster = models.ImageField("โปสเตอร์คอร์ส", upload_to="course_posters/", blank=True, null=True)
+    is_active = models.BooleanField("เปิดใช้งาน", default=True)
+    order = models.PositiveIntegerField("ลำดับการแสดงผล", default=0)
+    created_at = models.DateTimeField("สร้างเมื่อ", auto_now_add=True)
+    updated_at = models.DateTimeField("แก้ไขล่าสุด", auto_now=True)
+
+    class Meta:
+        verbose_name = "คอร์สเรียน"
+        verbose_name_plural = "1. คอร์สเรียน (Courses)"
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            base_slug = slugify(self.name) or "course"
+            slug_candidate = base_slug
+            n = 1
+            while Course.objects.filter(slug=slug_candidate).exclude(pk=self.pk).exists():
+                n += 1
+                slug_candidate = f"{base_slug}-{n}"
+            self.slug = slug_candidate
+        super().save(*args, **kwargs)
+
+    def get_absolute_url(self):
+        return reverse("lms:course_detail", kwargs={"slug": self.slug})
+
+    @property
+    def total_periods(self):
+        return Period.objects.filter(level__course=self).count()
+
+
+class Level(models.Model):
+    """เลเวลย่อยของแต่ละคอร์ส แบ่งเป็น 3 หมวดหมู่: Basic / Intermediate / Advanced"""
+
+    class Category(models.TextChoices):
+        BASIC = "basic", "Basic"
+        INTERMEDIATE = "intermediate", "Intermediate"
+        ADVANCED = "advanced", "Advanced"
+
+    course = models.ForeignKey(Course, verbose_name="คอร์สเรียน", on_delete=models.CASCADE, related_name="levels")
+    category = models.CharField("หมวดหมู่", max_length=20, choices=Category.choices)
+    code = models.CharField("รหัสเลเวล", max_length=10, help_text="เช่น L1.1, L2.3, L3.2")
+    name = models.CharField("ชื่อหัวข้อเลเวล", max_length=200, blank=True)
+    order = models.PositiveIntegerField("ลำดับ", default=0)
+
+    class Meta:
+        verbose_name = "เลเวล"
+        verbose_name_plural = "2. เลเวล (Levels)"
+        ordering = ["course", "order", "code"]
+        unique_together = ["course", "code"]
+
+    def __str__(self):
+        return f"{self.course.name} — {self.code}"
+
+    def get_absolute_url(self):
+        return reverse("lms:level_detail", kwargs={"slug": self.course.slug, "code": self.code})
+
+    @property
+    def period_count(self):
+        return self.periods.count()
+
+
+class Period(models.Model):
+    """คาบเรียนย่อยภายในเลเวล (1-12 คาบ) มีวิดีโอและไฟล์ประกอบการสอน"""
+
+    level = models.ForeignKey(Level, verbose_name="เลเวล", on_delete=models.CASCADE, related_name="periods")
+    number = models.PositiveIntegerField(
+        "คาบที่", validators=[MinValueValidator(1), MaxValueValidator(12)]
+    )
+    title = models.CharField("หัวข้อคาบเรียน", max_length=200, blank=True)
+    description = models.TextField("รายละเอียดคาบเรียน", blank=True)
+    video_url = models.URLField("Video URL", max_length=500, blank=True)
+    material_file = models.FileField("ไฟล์ประกอบการสอน (Material)", upload_to="materials/%Y/%m/", blank=True, null=True)
+
+    class Meta:
+        verbose_name = "คาบเรียน"
+        verbose_name_plural = "3. คาบเรียน (Periods)"
+        ordering = ["level", "number"]
+        unique_together = ["level", "number"]
+
+    def __str__(self):
+        return f"{self.level} — คาบที่ {self.number}"
+
+    def get_absolute_url(self):
+        return reverse("lms:period_player", kwargs={"pk": self.pk})
+
+    @property
+    def video_info(self):
+        """ผลวิเคราะห์ลิงก์ในช่อง Video URL (ประเภท: file / youtube / embed / link) — ดู video_utils.py"""
+        from .video_utils import classify_video_url
+
+        return classify_video_url(self.video_url)
+
+
+class StudentProfile(models.Model):
+    """ข้อมูลนักเรียน ต่อยอดจาก django.contrib.auth.User (Username/Password กำหนดโดยแอดมิน)"""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, verbose_name="บัญชีผู้ใช้", on_delete=models.CASCADE, related_name="student_profile"
+    )
+    student_code = models.CharField("รหัสนักเรียน", max_length=20, unique=True)
+    phone = models.CharField("เบอร์โทรนักเรียน", max_length=20, blank=True)
+    parent_name = models.CharField("ชื่อผู้ปกครอง", max_length=150, blank=True)
+    parent_phone = models.CharField("เบอร์โทรผู้ปกครอง", max_length=20, blank=True)
+    birth_date = models.DateField("วันเกิด", null=True, blank=True)
+    photo = models.ImageField("รูปนักเรียน", upload_to="student_photos/", blank=True, null=True)
+    note = models.TextField("หมายเหตุ", blank=True)
+    created_at = models.DateTimeField("สร้างเมื่อ", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "นักเรียน"
+        verbose_name_plural = "4. นักเรียน (Students)"
+        ordering = ["student_code"]
+
+    def __str__(self):
+        return f"{self.student_code} — {self.full_name}"
+
+    @property
+    def full_name(self):
+        return self.user.get_full_name() or self.user.username
+
+    def has_level_access(self, level):
+        """เช็คว่านักเรียนคนนี้ถูกปลดล็อกให้เข้าเลเวลนี้หรือยัง"""
+        return self.level_access.filter(level=level, unlocked=True).exists()
+
+    def enrollment_for(self, course):
+        return self.enrollments.filter(course=course).first()
+
+
+class Enrollment(models.Model):
+    """สถานะการลงทะเบียนของนักเรียนต่อคอร์ส: Active / Hold / Drop"""
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        HOLD = "hold", "Hold"
+        DROP = "drop", "Drop"
+
+    student = models.ForeignKey(
+        StudentProfile, verbose_name="นักเรียน", on_delete=models.CASCADE, related_name="enrollments"
+    )
+    course = models.ForeignKey(Course, verbose_name="คอร์สเรียน", on_delete=models.CASCADE, related_name="enrollments")
+    status = models.CharField("สถานะนักเรียน", max_length=10, choices=Status.choices, default=Status.ACTIVE)
+
+    start_date = models.DateField("วันที่เริ่มเรียน (Active)", null=True, blank=True)
+    end_date = models.DateField("วันที่สิ้นสุด (Active)", null=True, blank=True)
+
+    hold_start_date = models.DateField("วันที่เริ่ม Hold", null=True, blank=True)
+    hold_end_date = models.DateField("วันที่สิ้นสุด Hold (สูงสุดไม่เกิน 2 เดือน)", null=True, blank=True)
+
+    drop_date = models.DateField("วันที่ Drop ออก", null=True, blank=True)
+
+    note = models.TextField("หมายเหตุ", blank=True)
+    created_at = models.DateTimeField("สร้างเมื่อ", auto_now_add=True)
+    updated_at = models.DateTimeField("แก้ไขล่าสุด", auto_now=True)
+
+    class Meta:
+        verbose_name = "สถานะนักเรียน (Enrollment)"
+        verbose_name_plural = "5. สถานะนักเรียน (Enrollments)"
+        ordering = ["-updated_at"]
+        unique_together = ["student", "course"]
+
+    def __str__(self):
+        return f"{self.student.student_code} — {self.course.name} ({self.get_status_display()})"
+
+    def clean(self):
+        errors = {}
+        if self.status == self.Status.HOLD and self.hold_start_date and self.hold_end_date:
+            if self.hold_end_date < self.hold_start_date:
+                errors["hold_end_date"] = "วันที่สิ้นสุด Hold ต้องไม่ก่อนวันที่เริ่ม Hold"
+            elif (self.hold_end_date - self.hold_start_date).days > MAX_HOLD_DAYS:
+                errors["hold_end_date"] = f"ระยะเวลา Hold ต้องไม่เกิน 2 เดือน (สูงสุด {MAX_HOLD_DAYS} วัน)"
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            errors["end_date"] = "วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มเรียน"
+        if errors:
+            raise ValidationError(errors)
+
+    @property
+    def hold_days_remaining(self):
+        if self.status == self.Status.HOLD and self.hold_start_date:
+            used = (timezone.localdate() - self.hold_start_date).days
+            return max(MAX_HOLD_DAYS - used, 0)
+        return None
+
+
+class CourseLevelAccess(models.Model):
+    """สิทธิ์การเข้าถึงเลเวลของนักเรียน — ควบคุมไม่ให้นักเรียนข้ามไปดูเลเวลที่ยังไม่ได้รับสิทธิ์"""
+
+    student = models.ForeignKey(
+        StudentProfile, verbose_name="นักเรียน", on_delete=models.CASCADE, related_name="level_access"
+    )
+    level = models.ForeignKey(Level, verbose_name="เลเวล", on_delete=models.CASCADE, related_name="student_access")
+    unlocked = models.BooleanField("ปลดล็อก", default=False)
+    unlocked_at = models.DateTimeField("ปลดล็อกเมื่อ", null=True, blank=True)
+    unlocked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="ปลดล็อกโดย",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="unlocked_level_accesses",
+    )
+
+    class Meta:
+        verbose_name = "สิทธิ์การเข้าถึงเลเวล"
+        verbose_name_plural = "6. สิทธิ์การเข้าถึงเลเวล (Course Level Access)"
+        unique_together = ["student", "level"]
+        ordering = ["student", "level"]
+
+    def __str__(self):
+        status = "ปลดล็อกแล้ว" if self.unlocked else "ล็อกอยู่"
+        return f"{self.student.student_code} — {self.level} ({status})"
+
+    def unlock(self, by_user=None):
+        self.unlocked = True
+        self.unlocked_at = timezone.now()
+        self.unlocked_by = by_user
+        self.save(update_fields=["unlocked", "unlocked_at", "unlocked_by"])
+
+    def lock(self):
+        self.unlocked = False
+        self.unlocked_at = None
+        self.unlocked_by = None
+        self.save(update_fields=["unlocked", "unlocked_at", "unlocked_by"])
+
+
+class LearningSession(models.Model):
+    """
+    บันทึกการเข้าเรียนวิดีโอแต่ละครั้งของนักเรียนต่อคาบเรียน
+
+    - start_datetime: ประทับเวลาอัตโนมัติทันทีที่เริ่มเซสชัน (Start)
+    - stop_datetime : ประทับเวลาเมื่อเรียนจบ หรือเมื่อปิดหน้าจอกลางคัน (End)
+    - hold_datetime : ค่าเริ่มต้น = None; จะถูก Stamp คู่กับ stop_datetime
+                       เฉพาะกรณีปิดหน้าจอกลางคันก่อนเรียนจบเท่านั้น
+    - status        : Success (เรียนจบคาบ) / OnProcess (กำลังเรียนอยู่ หรือถูกขัดจังหวะ)
+    """
+
+    class Status(models.TextChoices):
+        ON_PROCESS = "on_process", "OnProcess"
+        SUCCESS = "success", "Success"
+
+    student = models.ForeignKey(
+        StudentProfile, verbose_name="นักเรียน", on_delete=models.CASCADE, related_name="learning_sessions"
+    )
+    period = models.ForeignKey(
+        Period, verbose_name="คาบเรียน", on_delete=models.CASCADE, related_name="learning_sessions"
+    )
+    start_datetime = models.DateTimeField("เวลาเริ่มเรียน (Start)", auto_now_add=True)
+    stop_datetime = models.DateTimeField("เวลาสิ้นสุด (Stop/End)", null=True, blank=True, default=None)
+    hold_datetime = models.DateTimeField("Hold Date Time", null=True, blank=True, default=None)
+    status = models.CharField("สถานะการเรียน", max_length=15, choices=Status.choices, default=Status.ON_PROCESS)
+
+    class Meta:
+        verbose_name = "บันทึกการเข้าเรียน"
+        verbose_name_plural = "7. บันทึกการเข้าเรียน (Learning Sessions)"
+        ordering = ["-start_datetime"]
+        indexes = [
+            models.Index(fields=["student", "period", "status"]),
+            models.Index(fields=["status"]),
+        ]
+
+    def __str__(self):
+        return f"{self.student.student_code} — {self.period} [{self.get_status_display()}]"
+
+    @property
+    def is_interrupted(self):
+        """True หากเซสชันนี้ถูกปิดหน้าจอกลางคันก่อนเรียนจบ (มี Hold Date Time)"""
+        return self.hold_datetime is not None
+
+    def mark_success(self):
+        self.status = self.Status.SUCCESS
+        self.stop_datetime = timezone.now()
+        self.hold_datetime = None
+        self.save(update_fields=["status", "stop_datetime", "hold_datetime"])
+
+    def mark_interrupted(self):
+        """ถูกเรียกเมื่อนักเรียนปิดหน้าจอ/ออกจากหน้าวิดีโอก่อนเรียนจบ (ผ่าน sendBeacon)"""
+        if self.status != self.Status.SUCCESS and self.stop_datetime is None:
+            now = timezone.now()
+            self.stop_datetime = now
+            self.hold_datetime = now
+            self.save(update_fields=["stop_datetime", "hold_datetime"])

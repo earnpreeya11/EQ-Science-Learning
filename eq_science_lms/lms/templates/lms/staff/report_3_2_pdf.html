@@ -1,0 +1,86 @@
+{% load static %}<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+  @page {
+    size: A4 landscape;
+    margin: 1.6cm 1.3cm;
+  }
+
+  /*
+    หมายเหตุ: ไม่ใช้ @font-face ที่นี่แล้ว — ฟอนต์ Sarabun ถูกลงทะเบียนตรงกับ reportlab
+    ผ่าน Python ใน views.py (_register_thai_fonts) แทน เพราะการโหลดฟอนต์ผ่าน @font-face
+    ของ xhtml2pdf มีบั๊กบน Windows (PermissionError กับไฟล์ temp ที่มันสร้างเอง)
+    แค่เรียกชื่อ "Sarabun" ตรงๆ ในนี้ก็พอ ระบบจะหาฟอนต์ที่ลงทะเบียนไว้แล้วให้เอง
+    (ตัวหนา font-weight: bold จะแมปไปที่ Sarabun-Bold ให้อัตโนมัติผ่าน registerFontFamily)
+  */
+  body { font-family: "Sarabun", "Helvetica", sans-serif; font-size: 10pt; color: #0f172a; }
+  h1 { font-family: "Sarabun", "Helvetica", sans-serif; font-weight: bold; font-size: 16pt; color: #0f172a; margin: 0 0 4px; }
+  .meta { font-size: 9pt; color: #475569; margin-bottom: 14px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+  th { font-family: "Sarabun", "Helvetica", sans-serif; font-weight: bold; background-color: #0f172a; color: #ffffff; padding: 6px 8px; text-align: left; font-size: 9pt; }
+  td { padding: 5px 8px; border-bottom: 1px solid #e2e8f0; font-size: 9pt; }
+  tr.even td { background-color: #f8fafc; }
+  .badge { padding: 2px 8px; border-radius: 8px; font-size: 8pt; color: #ffffff; }
+  .badge-success { background-color: #16a34a; }
+  .badge-onprocess { background-color: #0ea5e9; }
+  .footer-note { margin-top: 18px; font-size: 8pt; color: #94a3b8; }
+</style>
+</head>
+<body>
+
+  <h1>รายงาน 3.2 — แยกตามคลาสและนักเรียน (Report by Class &amp; Student)</h1>
+  <div class="meta">
+    EQ.Science Center Learning Management System<br>
+    เงื่อนไขการกรอง: {{ filters_summary }}<br>
+    สร้างรายงานเมื่อ: {{ generated_at|date:"d/m/Y H:i" }} น. &nbsp;|&nbsp; จำนวนทั้งหมด: {{ total_count }} รายการ
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>ลำดับ</th>
+        <th>รหัสนักเรียน</th>
+        <th>ชื่อนักเรียน</th>
+        <th>หลักสูตร</th>
+        <th>เลเวล</th>
+        <th>คาบเรียน</th>
+        <th>สถานะ VDO</th>
+        <th>เวลาเริ่ม (Start)</th>
+        <th>เวลาสิ้นสุด (Stop)</th>
+        <th>Hold Date Time</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr class="{% cycle 'odd' 'even' %}">
+        <td>{{ forloop.counter }}</td>
+        <td>{{ row.student.student_code }}</td>
+        <td>{{ row.student.full_name }}</td>
+        <td>{{ row.period.level.course.name }}</td>
+        <td>{{ row.period.level.code }}</td>
+        <td>คาบที่ {{ row.period.number }}</td>
+        <td>
+          {% if row.status == 'success' %}
+            <span class="badge badge-success">Success</span>
+          {% else %}
+            <span class="badge badge-onprocess">OnProcess</span>
+          {% endif %}
+        </td>
+        <td>{{ row.start_datetime|date:"d/m/Y H:i" }}</td>
+        <td>{% if row.stop_datetime %}{{ row.stop_datetime|date:"d/m/Y H:i" }}{% else %}-{% endif %}</td>
+        <td>{% if row.hold_datetime %}{{ row.hold_datetime|date:"d/m/Y H:i" }}{% else %}-{% endif %}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="10">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="footer-note">
+    EQ.Science Center · 133/51 ม.2 ซอยหมู่บ้านเพลินใจ 3 ต.ทับมา อ.เมืองระยอง จ.ระยอง 21000 · โทร. 081-491-9359
+  </div>
+
+</body>
+</html>

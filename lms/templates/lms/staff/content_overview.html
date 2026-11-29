@@ -1,0 +1,50 @@
+{% extends "lms/base.html" %}
+{% load lms_extras %}
+
+{% block title %}แนบลิงก์คาบเรียน — {{ SITE_SHORT_NAME }}{% endblock %}
+
+{% block content %}
+<div class="section-head">
+  <div>
+    <h1>แนบลิงก์คาบเรียน</h1>
+    <p>เลือกเลเวลของคอร์สที่ต้องการ แล้วแนบลิงก์ให้คาบที่ 1–12 — นักเรียนที่ได้รับสิทธิ์เลเวลนั้นจะกดดูได้ทันที</p>
+  </div>
+</div>
+
+<div class="alert alert-info" style="margin-bottom:1.4rem;">
+  💡 รองรับลิงก์ <strong>YouTube · Google Drive · Google Slides · Vimeo · ไฟล์วิดีโอ (.mp4)</strong> และลิงก์เว็บอื่นๆ
+  &nbsp;|&nbsp; ตัวเลขบนปุ่มคือ <strong>จำนวนคาบที่แนบลิงก์แล้ว / จำนวนคาบทั้งหมด</strong> (สีเขียว = แนบครบทุกคาบ)
+</div>
+
+{% for row in rows %}
+<div class="surface-card content-course">
+  <div class="content-course__head">
+    {% if row.course.poster %}
+      <img src="{{ row.course.poster.url }}" alt="{{ row.course.name }}" class="content-course__poster">
+    {% endif %}
+    <div>
+      <h3 style="margin-bottom:0.2em;">{{ row.course.name }}</h3>
+      <div style="font-size:0.85rem;color:var(--text-muted);">
+        {% if row.course.age_range %}🎯 {{ row.course.age_range }}{% endif %}
+        {% if not row.course.is_active %} &nbsp;·&nbsp; <span class="badge badge-hold">ฉบับร่าง</span>{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="content-levels">
+    {% for item in row.levels %}
+      <a href="{% url 'lms:staff_level_periods' row.course.slug item.level.code %}"
+         class="level-chip {% if item.complete %}is-complete{% elif item.with_link %}is-partial{% endif %}">
+        <span class="level-chip__code">{{ item.level.code }}</span>
+        <span class="level-chip__count">{{ item.with_link }}/{{ item.total }}</span>
+        <span class="level-chip__cat">{{ item.level.get_category_display }}</span>
+      </a>
+    {% empty %}
+      <p style="color:var(--text-muted);margin:0;">คอร์สนี้ยังไม่มีเลเวล</p>
+    {% endfor %}
+  </div>
+</div>
+{% empty %}
+<div class="locked-banner"><p>ยังไม่มีคอร์สในระบบ</p></div>
+{% endfor %}
+{% endblock %}

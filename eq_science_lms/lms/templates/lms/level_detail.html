@@ -1,0 +1,62 @@
+{% extends "lms/base.html" %}
+{% load lms_extras %}
+
+{% block title %}{{ level.code }} — {{ course.name }} — {{ SITE_SHORT_NAME }}{% endblock %}
+
+{% block content %}
+<div class="breadcrumb">
+  <a href="{% url 'lms:dashboard' %}">หลักสูตรทั้งหมด</a>
+  <span class="sep">/</span>
+  <a href="{{ course.get_absolute_url }}">{{ course.name }}</a>
+  <span class="sep">/</span>
+  <span class="current">{{ level.code }}</span>
+</div>
+
+<div class="section-head">
+  <div>
+    <span class="badge {{ level.category|level_badge }}">{{ level.get_category_display }}</span>
+    <h1 style="margin-top:0.5rem;">{{ level.code }}{% if level.name %} — {{ level.name }}{% endif %}</h1>
+    <p>{{ course.name }}</p>
+  </div>
+  {% if unlocked %}<div><span class="badge badge-active">🔓 ปลดล็อกแล้ว</span></div>{% endif %}
+</div>
+
+{% if not unlocked %}
+  <div class="locked-banner">
+    <div class="locked-icon">🔒</div>
+    <h3>เลเวลนี้ยังไม่ได้ปลดล็อก</h3>
+    <p>
+      กรุณาติดต่อผู้ดูแลระบบ (แอดมิน) เพื่อขอปลดล็อกเลเวลนี้ก่อนเข้าเรียน<br>
+      โทร. 081-491-9359 · eq.science@gmail.com
+    </p>
+  </div>
+{% else %}
+  <div class="period-list">
+    {% for period in periods %}
+      {% with session=session_status_map|dict_get:period.id %}
+      <a href="{{ period.get_absolute_url }}" class="period-row {% if session.status == 'success' %}is-success{% endif %}">
+        <div class="period-row__number">{{ period.number }}</div>
+        <div class="period-row__title">
+          <strong>คาบที่ {{ period.number }}{% if period.title %} — {{ period.title }}{% endif %}</strong>
+          {% if not period.video_url and not period.material_file %}<span>ยังไม่มีเนื้อหา — รอผู้ดูแลระบบอัปโหลด</span>
+          {% elif session and session.status == 'success' %}<span>เรียนจบเมื่อ {{ session.stop_datetime|thai_datetime }}</span>
+          {% elif session %}<span>เข้าเรียนล่าสุด {{ session.start_datetime|thai_datetime }}</span>
+          {% endif %}
+        </div>
+        <div class="period-row__status">
+          {% if session.status == 'success' %}
+            <span class="badge badge-success">✓ Success</span>
+          {% elif session %}
+            <span class="badge badge-onprocess">OnProcess</span>
+          {% else %}
+            <span class="badge badge-default">ยังไม่เริ่มเรียน</span>
+          {% endif %}
+        </div>
+      </a>
+      {% endwith %}
+    {% empty %}
+      <p>ยังไม่มีคาบเรียนสำหรับเลเวลนี้</p>
+    {% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

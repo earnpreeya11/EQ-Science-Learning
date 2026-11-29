@@ -1,0 +1,57 @@
+{% extends "lms/base.html" %}
+{% load lms_extras %}
+
+{% block title %}รายงาน 3.1 — ภาพรวมหลักสูตร — {{ SITE_SHORT_NAME }}{% endblock %}
+
+{% block content %}
+<div class="section-head">
+  <div>
+    <h1>รายงาน 3.1 — ภาพรวมหลักสูตร</h1>
+    <p>คอร์สทั้งหมดพร้อมโปสเตอร์ จำนวนเลเวล (L1.1–L3.3) และรายละเอียดคาบเรียนแต่ละเลเวล</p>
+  </div>
+  <div class="row-actions no-print">
+    <button type="button" onclick="window.print()" class="btn btn-outline">🖨️ Print</button>
+  </div>
+</div>
+
+{% for course in courses %}
+<div class="report31-course">
+  <div class="report31-course__head">
+    {% if course.poster %}
+      <img src="{{ course.poster.url }}" alt="{{ course.name }}" class="report31-course__poster">
+    {% endif %}
+    <div class="report31-course__meta">
+      <h3 style="margin-bottom:0.25em;">{{ course.name }}</h3>
+      <div style="font-size:0.85rem;color:var(--text-muted);">
+        {% if course.age_range %}🎯 {{ course.age_range }} &nbsp;·&nbsp; {% endif %}
+        {{ course.levels.count }} เลเวล &nbsp;·&nbsp; {{ course.total_periods }} คาบเรียน
+        {% if not course.is_active %} &nbsp;·&nbsp; <span class="badge badge-hold">ฉบับร่าง</span>{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="report31-levels">
+    {% for level in course.levels.all %}
+    <details>
+      <summary class="report31-level-toggle">
+        <span><span class="badge {{ level.category|level_badge }}">{{ level.get_category_display }}</span> &nbsp; {{ level.code }}{% if level.name %} — {{ level.name }}{% endif %}</span>
+        <span style="color:var(--text-muted);font-weight:400;font-size:0.85rem;">{{ level.periods.count }} คาบ</span>
+      </summary>
+      <div class="report31-period-grid">
+        {% for period in level.periods.all %}
+        <div class="report31-period-chip">
+          <strong>คาบที่ {{ period.number }}</strong>{% if period.title %}<br>{{ period.title }}{% endif %}
+        </div>
+        {% empty %}
+        <p style="grid-column:1/-1;color:var(--text-muted);margin:0;">ยังไม่มีคาบเรียนสำหรับเลเวลนี้</p>
+        {% endfor %}
+      </div>
+    </details>
+    {% empty %}
+    <p style="padding:1rem 1.4rem;color:var(--text-muted);margin:0;">ยังไม่มีเลเวลสำหรับคอร์สนี้</p>
+    {% endfor %}
+  </div>
+</div>
+{% empty %}
+<div class="locked-banner"><p>ยังไม่มีคอร์สในระบบ</p></div>
+{% endfor %}
+{% endblock %}

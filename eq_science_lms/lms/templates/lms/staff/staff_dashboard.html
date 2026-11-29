@@ -1,0 +1,110 @@
+{% extends "lms/base.html" %}
+{% load lms_extras %}
+
+{% block title %}หลังบ้านแอดมิน — {{ SITE_SHORT_NAME }}{% endblock %}
+
+{% block content %}
+<div class="section-head">
+  <div>
+    <h1>หลังบ้านแอดมิน</h1>
+    <p>ภาพรวมระบบคอร์สเรียน EQ.Science Center</p>
+  </div>
+  <div class="row-actions">
+    <a href="{% url 'admin:lms_course_add' %}" class="btn btn-primary" target="_blank" rel="noopener">+ เพิ่มคอร์สใหม่</a>
+    <a href="{% url 'admin:auth_user_add' %}" class="btn btn-navy" target="_blank" rel="noopener">+ เพิ่มนักเรียนใหม่</a>
+  </div>
+</div>
+
+<div class="stat-grid">
+  <div class="stat-card">
+    <div class="stat-value">{{ total_courses }}</div>
+    <div class="stat-label">คอร์สที่เปิดใช้งาน</div>
+  </div>
+  <div class="stat-card stat-navy">
+    <div class="stat-value">{{ total_students }}</div>
+    <div class="stat-label">นักเรียนทั้งหมด</div>
+  </div>
+  <div class="stat-card stat-green">
+    <div class="stat-value">{{ active_count }}</div>
+    <div class="stat-label">สถานะ Active</div>
+  </div>
+  <div class="stat-card stat-amber">
+    <div class="stat-value">{{ hold_count }}</div>
+    <div class="stat-label">สถานะ Hold</div>
+  </div>
+  <div class="stat-card stat-red">
+    <div class="stat-value">{{ drop_count }}</div>
+    <div class="stat-label">สถานะ Drop</div>
+  </div>
+</div>
+
+<div class="section-head">
+  <div><h2>เมนูจัดการ</h2></div>
+</div>
+<div class="stat-grid" style="margin-bottom:2.5rem;">
+  <a href="{% url 'lms:staff_student_list' %}" class="surface-card" style="text-decoration:none;display:block;">
+    <strong style="color:var(--navy);">👨‍🎓 จัดการนักเรียน</strong>
+    <p style="margin:0.4em 0 0;font-size:0.85rem;color:var(--text-muted);">ค้นหานักเรียน ปลดล็อกเลเวล</p>
+  </a>
+  <a href="{% url 'lms:report_3_1' %}" class="surface-card" style="text-decoration:none;display:block;">
+    <strong style="color:var(--navy);">📊 รายงาน 3.1</strong>
+    <p style="margin:0.4em 0 0;font-size:0.85rem;color:var(--text-muted);">ภาพรวมหลักสูตร เลเวล และคาบเรียน</p>
+  </a>
+  <a href="{% url 'lms:report_3_2' %}" class="surface-card" style="text-decoration:none;display:block;">
+    <strong style="color:var(--navy);">📋 รายงาน 3.2</strong>
+    <p style="margin:0.4em 0 0;font-size:0.85rem;color:var(--text-muted);">แยกตามคลาสและนักเรียน + Print PDF</p>
+  </a>
+  <a href="/admin/" target="_blank" rel="noopener" class="surface-card" style="text-decoration:none;display:block;">
+    <strong style="color:var(--navy);">⚙️ Django Admin เต็มรูปแบบ</strong>
+    <p style="margin:0.4em 0 0;font-size:0.85rem;color:var(--text-muted);">จัดการคอร์ส เลเวล คาบเรียน และผู้ใช้ทั้งหมด</p>
+  </a>
+</div>
+
+<div class="section-head">
+  <div><h2>กิจกรรมล่าสุด</h2><p>การเข้าเรียนล่าสุด 10 รายการ</p></div>
+</div>
+<div class="report-table-wrap">
+  <table class="report-table">
+    <thead>
+      <tr><th>นักเรียน</th><th>หลักสูตร</th><th>เลเวล</th><th>คาบ</th><th>สถานะ</th><th>เวลาเริ่ม</th><th>Hold Date Time</th></tr>
+    </thead>
+    <tbody>
+      {% for s in recent_sessions %}
+      <tr>
+        <td>{{ s.student.student_code }} — {{ s.student.full_name }}</td>
+        <td>{{ s.period.level.course.name }}</td>
+        <td><span class="badge {{ s.period.level.category|level_badge }}">{{ s.period.level.code }}</span></td>
+        <td>{{ s.period.number }}</td>
+        <td><span class="badge {{ s.status|status_badge }}">{{ s.get_status_display }}</span></td>
+        <td>{{ s.start_datetime|thai_datetime }}</td>
+        <td>{% if s.hold_datetime %}{{ s.hold_datetime|thai_datetime }}{% else %}—{% endif %}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="report-empty">ยังไม่มีการเข้าเรียนในระบบ</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="section-head" style="margin-top:2.5rem;">
+  <div><h2>คอร์สทั้งหมด</h2></div>
+</div>
+<div class="course-grid">
+  {% for course in courses %}
+  <a href="{{ course.get_absolute_url }}" class="course-card">
+    <div class="course-card__poster-wrap">
+      {% if not course.is_active %}<span class="course-card__draft-flag">ฉบับร่าง</span>{% endif %}
+      {% if course.poster %}
+        <img src="{{ course.poster.url }}" alt="{{ course.name }}" class="course-card__poster" loading="lazy">
+      {% else %}
+        <div class="course-card__poster-fallback">⬡</div>
+      {% endif %}
+    </div>
+    <div class="course-card__body">
+      <h3 class="course-card__title">{{ course.name }}</h3>
+      <div class="course-card__meta"><span>{{ course.levels.count }} เลเวล · {{ course.total_periods }} คาบเรียน</span></div>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}

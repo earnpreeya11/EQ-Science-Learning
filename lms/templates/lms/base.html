@@ -1,0 +1,102 @@
+{% load static %}<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{% block title %}{{ SITE_SHORT_NAME }}{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'lms/css/style.css' %}">
+{% block extra_head %}{% endblock %}
+</head>
+<body>
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="{% url 'lms:dashboard' %}">
+      <span class="brand-mark">⬡</span>
+      <span class="brand-text">
+        <strong>EQ.Science Center</strong>
+        <small>Learning Management System</small>
+      </span>
+    </a>
+
+    <button class="nav-toggle" id="navToggle" aria-label="เปิดเมนู">☰</button>
+
+    <nav class="main-nav" id="mainNav">
+      <a href="{% url 'lms:dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">หลักสูตรทั้งหมด</a>
+
+      {% if user.is_authenticated %}
+        {% if user.is_staff %}
+          <a href="{% url 'lms:staff_dashboard' %}" class="{% if request.resolver_match.url_name == 'staff_dashboard' %}active{% endif %}">หลังบ้านแอดมิน</a>
+          <a href="{% url 'lms:staff_student_list' %}" class="{% if request.resolver_match.url_name == 'staff_student_list' %}active{% endif %}">นักเรียน</a>
+          <a href="{% url 'lms:staff_content' %}" class="{% if request.resolver_match.url_name == 'staff_content' or request.resolver_match.url_name == 'staff_level_periods' %}active{% endif %}">แนบลิงก์คาบเรียน</a>
+          <a href="{% url 'lms:report_3_1' %}" class="{% if request.resolver_match.url_name == 'report_3_1' %}active{% endif %}">รายงาน 3.1</a>
+          <a href="{% url 'lms:report_3_2' %}" class="{% if request.resolver_match.url_name == 'report_3_2' %}active{% endif %}">รายงาน 3.2</a>
+          <a href="/admin/" target="_blank" rel="noopener">Django Admin</a>
+        {% else %}
+          <a href="{% url 'lms:student_home' %}" class="{% if request.resolver_match.url_name == 'student_home' %}active{% endif %}">คอร์สของฉัน</a>
+        {% endif %}
+
+        <span class="nav-user-block">
+          <span class="nav-user">👤 {{ user.get_full_name|default:user.username }}</span>
+          <form method="post" action="{% url 'lms:logout' %}" class="logout-form">
+            {% csrf_token %}
+            <button type="submit" class="nav-logout">ออกจากระบบ</button>
+          </form>
+        </span>
+      {% else %}
+        <a href="{% url 'lms:login' %}{% if request.path != '/' %}?next={{ request.path|urlencode }}{% endif %}" class="nav-cta">เข้าสู่ระบบ</a>
+      {% endif %}
+    </nav>
+  </div>
+</header>
+
+{% if messages %}
+<div class="messages-wrap">
+  {% for message in messages %}
+    <div class="alert alert-{{ message.tags|default:'info' }}">{{ message }}</div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<main class="site-main">
+  <div class="container{% block container_modifier %}{% endblock %}">
+    {% block content %}{% endblock %}
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div>
+      <strong>EQ.Science Center</strong> — ศูนย์การเรียนรู้นวัตกรรมและเทคโนโลยี<br>
+      133/51 ม.2 ซอยหมู่บ้านเพลินใจ 3 ต.ทับมา อ.เมืองระยอง จ.ระยอง 21000
+    </div>
+    <div>
+      โทร. 081-491-9359 · eq.science@gmail.com
+    </div>
+  </div>
+</footer>
+
+<div class="modal-overlay" id="enrollModal" onclick="if(event.target===this){closeModal('enrollModal');}">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="enrollModalTitle">
+    <button type="button" class="modal-box__close" onclick="closeModal('enrollModal')" aria-label="ปิดหน้าต่างนี้">✕</button>
+    <div class="modal-box__icon">📝</div>
+    <h3 id="enrollModalTitle">การสมัครเรียน</h3>
+    <p style="margin:0;">
+      ขออภัยในความไม่สะดวก ระบบนี้ยังไม่สามารถรับสมัครเรียนได้ด้วยตนเองผ่านหน้าเว็บไซต์
+      กรุณาติดต่อเจ้าหน้าที่ของ EQ.Science Center เพื่อดำเนินการสมัครเรียนโดยตรง
+    </p>
+    <div class="modal-box__contact">
+      <span>📞 081-491-9359</span>
+      <span>✉️ eq.science@gmail.com</span>
+      <span>📍 133/51 ม.2 ซอยหมู่บ้านเพลินใจ 3 ต.ทับมา อ.เมืองระยอง จ.ระยอง 21000</span>
+    </div>
+  </div>
+</div>
+
+<script src="{% static 'lms/js/main.js' %}"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

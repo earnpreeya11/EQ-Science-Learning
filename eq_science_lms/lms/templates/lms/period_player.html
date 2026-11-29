@@ -1,0 +1,228 @@
+{% extends "lms/base.html" %}
+{% load lms_extras %}
+
+{% block title %}คาบที่ {{ period.number }} — {{ level.code }} — {{ SITE_SHORT_NAME }}{% endblock %}
+
+{% block content %}
+<div class="breadcrumb">
+  <a href="{% url 'lms:dashboard' %}">หลักสูตรทั้งหมด</a>
+  <span class="sep">/</span>
+  <a href="{{ course.get_absolute_url }}">{{ course.name }}</a>
+  <span class="sep">/</span>
+  <a href="{{ level.get_absolute_url }}">{{ level.code }}</a>
+  <span class="sep">/</span>
+  <span class="current">คาบที่ {{ period.number }}</span>
+</div>
+
+<div class="section-head">
+  <div>
+    <h1>คาบที่ {{ period.number }}{% if period.title %} — {{ period.title }}{% endif %}</h1>
+    <p>{{ course.name }} · {{ level.code }}{% if level.name %} — {{ level.name }}{% endif %}</p>
+  </div>
+</div>
+
+<div class="player-layout">
+  <div>
+    <div class="player-wrap">
+      {% if period.video_url %}
+        <video id="lesson-video" class="player-video" src="{{ period.video_url }}" playsinline preload="metadata"></video>
+      {% else %}
+        <div class="player-empty">
+          <div class="icon">🎬</div>
+          <p>ยังไม่มีวิดีโอสำหรับคาบเรียนนี้<br>ผู้ดูแลระบบสามารถเพิ่ม Video URL ได้ที่หลังบ้าน</p>
+        </div>
+      {% endif %}
+      <div class="player-controls">
+        <button type="button" id="playPauseBtn" class="player-play-btn" aria-label="เล่น/หยุดวิดีโอ">▶</button>
+        <div class="player-progress-track" id="progressTrack">
+          <div class="player-progress-fill" id="progressFill"></div>
+        </div>
+        <span class="player-status-pill" id="statusPill">ยังไม่เริ่มเรียน</span>
+      </div>
+    </div>
+
+    {% if not period.video_url %}
+    <div class="row-actions" style="margin-top:1rem;">
+      <button type="button" id="manualStartBtn" class="btn btn-primary">▶️ เริ่มเรียน</button>
+      <button type="button" id="manualCompleteBtn" class="btn btn-outline" disabled>✅ เรียนจบคาบนี้แล้ว</button>
+    </div>
+    {% endif %}
+
+    {% if not is_tracked %}
+      <p style="font-size:0.82rem;color:var(--text-muted);margin-top:0.7rem;">
+        🔍 โหมดพรีวิวแอดมิน — บัญชีนี้ไม่มีข้อมูลนักเรียนผูกอยู่ ระบบจะไม่บันทึกเวลาเรียน
+      </p>
+    {% elif last_session %}
+      <p style="font-size:0.82rem;color:var(--text-muted);margin-top:0.7rem;">
+        เข้าเรียนล่าสุด: {{ last_session.start_datetime|thai_datetime }}
+        {% if last_session.status == 'success' %} · เรียนจบแล้ว ✓{% elif last_session.is_interrupted %} · ครั้งก่อนถูกขัดจังหวะกลางคัน{% endif %}
+      </p>
+    {% endif %}
+
+    {% if period.description %}
+      <div class="surface-card" style="margin-top:1.2rem;">
+        <h3>รายละเอียดคาบเรียน</h3>
+        <p style="margin:0;">{{ period.description|linebreaksbr }}</p>
+      </div>
+    {% endif %}
+
+    {% if period.material_file %}
+      <div class="surface-card" style="margin-top:1.2rem;">
+        <strong>📎 ไฟล์ประกอบการเรียน</strong>
+        <p style="margin:0.5rem 0 0;"><a href="{{ period.material_file.url }}" target="_blank" rel="noopener">ดาวน์โหลดไฟล์ประกอบการสอน</a></p>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="player-side-panel">
+    <div class="surface-card">
+      <h3 style="margin-bottom:0.8rem;">คาบเรียนในเลเวล {{ level.code }}</h3>
+      <div class="period-nav-list">
+        {% for p in periods_in_level %}
+          <a href="{{ p.get_absolute_url }}" class="period-nav-item {% if p.id == period.id %}is-current{% endif %}">
+            <span class="dot"></span>
+            <span>คาบที่ {{ p.number }}{% if p.title %} — {{ p.title }}{% endif %}</span>
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  "use strict";
+
+  var startUrl = "{% url 'lms:api_session_start' period.id %}";
+  var completeUrl = "{% url 'lms:api_session_complete' period.id %}";
+  var beaconUrl = "{% url 'lms:api_session_beacon' period.id %}";
+  var csrfToken = "{{ csrf_token }}";
+
+  {% if last_session %}
+  var initialStatus = "{{ last_session.status }}";
+  {% else %}
+  var initialStatus = "";
+  {% endif %}
+
+  var video = document.getElementById("lesson-video");
+  var playBtn = document.getElementById("playPauseBtn");
+  var progressFill = document.getElementById("progressFill");
+  var progressTrack = document.getElementById("progressTrack");
+  var statusPill = document.getElementById("statusPill");
+  var manualStartBtn = document.getElementById("manualStartBtn");
+  var manualCompleteBtn = document.getElementById("manualCompleteBtn");
+
+  var sessionId = null;
+  var started = false;
+  var completed = false;
+
+  function setStatusPill(text) {
+    if (statusPill) statusPill.textContent = text;
+  }
+
+  function postForm(url) {
+    var fd = new FormData();
+    fd.append("csrfmiddlewaretoken", csrfToken);
+    if (sessionId) fd.append("session_id", sessionId);
+    return fetch(url, { method: "POST", body: fd, credentials: "same-origin" });
+  }
+
+  // ---- เริ่มเซสชันการเรียน (Stamp เวลา Start ทันทีที่ฝั่ง Server) ----
+  function startSession() {
+    if (started) return;
+    started = true;
+    setStatusPill("กำลังเรียน...");
+    if (playBtn) playBtn.textContent = "⏸";
+    if (manualStartBtn) manualStartBtn.disabled = true;
+    if (manualCompleteBtn) manualCompleteBtn.disabled = false;
+    postForm(startUrl)
+      .then(function (r) { return r.json(); })
+      .then(function (data) { if (data && data.session_id) sessionId = data.session_id; })
+      .catch(function () { /* เงียบไว้ ไม่รบกวนผู้เรียน */ });
+  }
+
+  // ---- เรียนจบคาบ (Stamp สถานะ Success + เวลา Stop) ----
+  function completeSession() {
+    if (completed || !started) return;
+    completed = true;
+    setStatusPill("เรียนจบคาบนี้แล้ว (Success) ✓");
+    if (progressFill) progressFill.style.width = "100%";
+    if (playBtn) playBtn.textContent = "↻";
+    if (manualCompleteBtn) manualCompleteBtn.disabled = true;
+    postForm(completeUrl).catch(function () {});
+  }
+
+  // ---- ดักจับการปิด/ออกจากหน้าจอกลางคัน ----
+  // Stamp Stop Date Time คู่กับ Hold Date Time ทันที (ค่าเริ่มต้น Hold Date Time = None)
+  // ใช้ navigator.sendBeacon เพราะทำงานได้แน่นอนแม้หน้าเว็บกำลังจะถูกปิด
+  function sendBeaconOnLeave() {
+    if (!started || completed) return;
+    var fd = new FormData();
+    fd.append("csrfmiddlewaretoken", csrfToken);
+    if (sessionId) fd.append("session_id", sessionId);
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(beaconUrl, fd);
+    } else {
+      postForm(beaconUrl);
+    }
+  }
+
+  if (video) {
+    // ตั้งใจไม่แสดงตัวเลขเวลา/นับถอยหลังใดๆ — มีแค่แถบ progress ตามเปอร์เซ็นต์เท่านั้น
+    video.addEventListener("play", startSession);
+    video.addEventListener("pause", function () {
+      if (playBtn && !video.ended) playBtn.textContent = "▶";
+    });
+    video.addEventListener("timeupdate", function () {
+      if (video.duration && progressFill) {
+        progressFill.style.width = ((video.currentTime / video.duration) * 100) + "%";
+      }
+    });
+    video.addEventListener("ended", completeSession);
+
+    if (playBtn) {
+      playBtn.addEventListener("click", function () {
+        if (video.paused || video.ended) { video.play(); } else { video.pause(); }
+      });
+    }
+    if (progressTrack) {
+      progressTrack.addEventListener("click", function (e) {
+        if (!video.duration) return;
+        var rect = progressTrack.getBoundingClientRect();
+        var ratio = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
+        video.currentTime = ratio * video.duration;
+      });
+    }
+
+    if (initialStatus === "success") {
+      started = true;
+      completed = true;
+      if (progressFill) progressFill.style.width = "100%";
+      playBtn.textContent = "↻";
+      setStatusPill("เรียนจบคาบนี้แล้ว (Success) ✓");
+    }
+  } else {
+    // ไม่มีวิดีโอ (มีแต่ไฟล์ประกอบ หรือยังไม่มีเนื้อหา) — ใช้ปุ่มเริ่มเรียน/เรียนจบด้วยมือแทน
+    if (playBtn) playBtn.style.display = "none";
+    if (progressTrack) progressTrack.style.display = "none";
+    if (manualStartBtn) manualStartBtn.addEventListener("click", startSession);
+    if (manualCompleteBtn) manualCompleteBtn.addEventListener("click", completeSession);
+
+    if (initialStatus === "success") {
+      started = true;
+      completed = true;
+      setStatusPill("เรียนจบคาบนี้แล้ว (Success) ✓");
+      if (manualStartBtn) manualStartBtn.disabled = true;
+      if (manualCompleteBtn) manualCompleteBtn.disabled = true;
+    }
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") sendBeaconOnLeave();
+  });
+  window.addEventListener("pagehide", sendBeaconOnLeave);
+})();
+</script>
+{% endblock %}

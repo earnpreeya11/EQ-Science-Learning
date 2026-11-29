@@ -1,0 +1,55 @@
+{% extends "lms/base.html" %}
+
+{% block title %}{{ SITE_SHORT_NAME }} — หลักสูตรทั้งหมด{% endblock %}
+
+{% block content %}
+{% if not user.is_authenticated %}
+<div class="surface-card hero-cta-card">
+  <h2 style="margin-bottom:0.35rem;">เข้าสู่ระบบเพื่อเริ่มเรียน</h2>
+  <p style="color:var(--text-muted);margin-bottom:1.5rem;">เลือกประเภทผู้ใช้งานที่ต้องการเข้าสู่ระบบ</p>
+  <div class="row-actions">
+    <a href="{% url 'lms:login' %}?role=student" class="btn btn-primary btn-lg">🎓 เข้าสู่ระบบสำหรับนักเรียน</a>
+    <a href="{% url 'lms:login' %}?role=teacher" class="btn btn-navy btn-lg">🧑‍🏫 เข้าสู่ระบบสำหรับคุณครู / เจ้าหน้าที่</a>
+    <button type="button" class="btn btn-outline btn-lg" onclick="openModal('enrollModal')">📝 สมัครเรียน</button>
+  </div>
+</div>
+{% endif %}
+
+<div class="section-head">
+  <div>
+    <h1>หลักสูตรของเรา</h1>
+    <p>เลือกหลักสูตรที่สนใจ แล้วเริ่มต้นเส้นทางสายเทคโนโลยีไปกับ EQ.Science Center</p>
+  </div>
+</div>
+
+{% if courses %}
+<div class="course-grid">
+  {% for course in courses %}
+  <a href="{{ course.get_absolute_url }}" class="course-card">
+    <div class="course-card__poster-wrap">
+      {% if not course.is_active %}<span class="course-card__draft-flag">ฉบับร่าง</span>{% endif %}
+      {% if course.poster %}
+        <img src="{{ course.poster.url }}" alt="โปสเตอร์ {{ course.name }}" class="course-card__poster" loading="lazy">
+      {% else %}
+        <div class="course-card__poster-fallback">⬡</div>
+      {% endif %}
+    </div>
+    <div class="course-card__body">
+      <h3 class="course-card__title">{{ course.name }}</h3>
+      <div class="course-card__meta">
+        {% if course.age_range %}<span>🎯 {{ course.age_range }}</span>{% endif %}
+        {% if course.schedule %}<span>🗓️ {{ course.schedule }}</span>{% endif %}
+      </div>
+      {% if course.description %}<p class="course-card__desc">{{ course.description }}</p>{% endif %}
+      <span class="btn btn-primary btn-sm course-card__cta">ดูรายละเอียดคอร์ส →</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="locked-banner">
+  <div class="locked-icon">📭</div>
+  <p>ยังไม่มีหลักสูตรเปิดสอนในขณะนี้ กรุณากลับมาตรวจสอบใหม่อีกครั้ง</p>
+</div>
+{% endif %}
+{% endblock %}

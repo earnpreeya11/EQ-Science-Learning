@@ -1,0 +1,59 @@
+{% extends "lms/base.html" %}
+{% load lms_extras %}
+
+{% block title %}คอร์สของฉัน — {{ SITE_SHORT_NAME }}{% endblock %}
+
+{% block content %}
+<div class="section-head">
+  <div>
+    <h1>คอร์สของฉัน</h1>
+    <p>{{ profile.full_name }} · รหัสนักเรียน {{ profile.student_code }}</p>
+  </div>
+</div>
+
+{% if course_summaries %}
+  {% for item in course_summaries %}
+  <div class="enrollment-card">
+    <div class="enrollment-card__head">
+      <div>
+        <h3 style="margin-bottom:0.35em;"><a href="{{ item.course.get_absolute_url }}">{{ item.course.name }}</a></h3>
+        <span class="badge {{ item.enrollment.status|status_badge }}">{{ item.enrollment.get_status_display }}</span>
+        {% if item.enrollment.status == 'hold' %}
+          <span style="font-size:0.82rem;color:var(--text-muted);margin-left:0.4em;">
+            (Hold ถึง {{ item.enrollment.hold_end_date|thai_date }}{% if item.enrollment.hold_days_remaining is not None %} · เหลืออีก {{ item.enrollment.hold_days_remaining }} วัน{% endif %})
+          </span>
+        {% elif item.enrollment.status == 'drop' and item.enrollment.drop_date %}
+          <span style="font-size:0.82rem;color:var(--text-muted);margin-left:0.4em;">(Drop เมื่อ {{ item.enrollment.drop_date|thai_date }})</span>
+        {% elif item.enrollment.start_date %}
+          <span style="font-size:0.82rem;color:var(--text-muted);margin-left:0.4em;">เริ่มเรียน {{ item.enrollment.start_date|thai_date }}</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="level-grid">
+      {% for level in item.levels %}
+        <div class="level-card {% if level.category == 'intermediate' %}is-intermediate{% elif level.category == 'advanced' %}is-advanced{% endif %} {% if level.id not in item.unlocked_ids %}is-locked{% endif %}">
+          <span class="badge {{ level.category|level_badge }}">{{ level.get_category_display }}</span>
+          <div class="level-card__code">{{ level.code }}</div>
+          {% if level.name %}<div>{{ level.name }}</div>{% endif %}
+          <div style="font-size:0.82rem;color:var(--text-muted);">{{ level.period_count }} คาบเรียน</div>
+          {% if level.id in item.unlocked_ids %}
+            <a href="{{ level.get_absolute_url }}" class="btn btn-primary btn-sm">เข้าเรียน →</a>
+          {% else %}
+            <div class="level-card__lock">🔒 ยังไม่ปลดล็อก</div>
+          {% endif %}
+        </div>
+      {% empty %}
+        <p>ยังไม่มีเลเวลสำหรับคอร์สนี้</p>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+{% else %}
+  <div class="locked-banner">
+    <div class="locked-icon">📚</div>
+    <h3>ยังไม่มีคอร์สที่ลงทะเบียน</h3>
+    <p>กรุณาติดต่อผู้ดูแลระบบเพื่อลงทะเบียนเรียน<br>โทร. 081-491-9359 · eq.science@gmail.com</p>
+  </div>
+{% endif %}
+{% endblock %}
