@@ -109,15 +109,33 @@ ASGI_APPLICATION = "eq_science_lms.asgi.application"
 
 
 # =========================================================================
-# Database — ใช้ SQLite เพื่อให้รันได้ทันทีโดยไม่ต้องตั้งค่าเพิ่มเติม
-# (สามารถเปลี่ยนเป็น PostgreSQL/MySQL ภายหลังได้ตามต้องการ)
+# Database — SQLite locally, PostgreSQL on Vercel via DATABASE_URL
 # =========================================================================
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+DATABASE_URL = os.environ.get("DATABASE_URL")
+if DATABASE_URL:
+    import dj_database_url
+
+    DATABASES = {
+        "default": dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=0,
+            ssl_require=True,
+        )
     }
-}
+elif os.environ.get("VERCEL") == "1":
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured(
+        "Vercel requires a persistent PostgreSQL database. "
+        "Set DATABASE_URL in the Vercel project environment variables."
+    )
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
+    }
 
 
 # =========================================================================

@@ -37,6 +37,22 @@ python manage.py runserver
 เปิดเบราว์เซอร์ไปที่ `http://127.0.0.1:8000/`
 หลังบ้าน Django Admin เต็มรูปแบบอยู่ที่ `http://127.0.0.1:8000/admin/`
 
+## Deploy บน Vercel
+
+Vercel เรียก Django ผ่าน `eq_science_lms/wsgi.py` โดยตรง ส่วน SQLite ใช้สำหรับ local development เท่านั้น
+ก่อน deploy ให้เพิ่ม PostgreSQL database (เช่น Neon) แล้วตั้งค่า `DATABASE_URL` ใน Vercel Project Settings
+แอปจะหยุดพร้อมข้อความแจ้งเตือนหากรันบน Vercel โดยไม่ได้ตั้งค่านี้ เพื่อป้องกันข้อมูลหายจาก filesystem ชั่วคราว
+
+ตั้งค่า environment variables สำหรับ production ใน Vercel ด้วย:
+
+- `DATABASE_URL` — connection URL ของ PostgreSQL
+- `DJANGO_SECRET_KEY` — secret key ที่สุ่มและไม่ซ้ำ
+- `DJANGO_DEBUG` — `False`
+- `DJANGO_ALLOWED_HOSTS` — hostname ของ Vercel project และ custom domain (คั่นด้วย comma)
+- `DJANGO_CSRF_TRUSTED_ORIGINS` — URL แบบ `https://` ของ hostname เหล่านั้น (คั่นด้วย comma)
+
+หลังตั้งค่า `DATABASE_URL` แล้ว ให้รัน `python manage.py migrate` กับฐานข้อมูล production ก่อนเปิดใช้งาน
+
 > **⚠️ หมายเหตุสำคัญ:** โค้ดทั้งหมดเขียนด้วยมือในสภาพแวดล้อมที่ไม่มีอินเทอร์เน็ต/ไม่สามารถติดตั้ง
 > Django ได้จริง จึงตรวจสอบได้แค่ความถูกต้องของไวยากรณ์ Python (`py_compile`) และตรวจทาน
 > ความสอดคล้องของชื่อฟิลด์/URL/เทมเพลตด้วยมืออย่างละเอียด **แต่ยังไม่เคยรัน `runserver` จริง**
