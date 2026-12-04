@@ -1,16 +1,3 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "version": 2,
-  "builds": [
-    {
-      "src": "eq_science_lms/wsgi.py",
-      "use": "@vercel/python"
-    }
-  ],
-  "routes": [
-    {
-      "src": "/(.*)",
-      "dest": "eq_science_lms/wsgi.py"
-    }
-  ]
+  "$schema": "https://openapi.vercel.sh/vercel.json"
 }

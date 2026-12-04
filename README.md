@@ -39,24 +39,51 @@ python manage.py runserver
 
 ## Deploy บน Vercel
 
-Vercel เรียก Django ผ่าน `eq_science_lms/wsgi.py` โดยตรง ส่วน SQLite ใช้สำหรับ local development เท่านั้น
-ก่อน deploy ให้เพิ่ม PostgreSQL database (เช่น Neon) แล้วตั้งค่า `DATABASE_URL` ใน Vercel Project Settings
-แอปจะหยุดพร้อมข้อความแจ้งเตือนหากรันบน Vercel โดยไม่ได้ตั้งค่านี้ เพื่อป้องกันข้อมูลหายจาก filesystem ชั่วคราว
+โปรเจกต์ตรวจจับ Django โดย Vercel จาก `manage.py` และใช้ `vercel.json` สำหรับ schema เท่านั้น
+Vercel จะ build Django และ collect static files จาก `STATIC_ROOT` ให้โดยอัตโนมัติ
+SQLite ใช้สำหรับ local development เท่านั้น; production ต้องใช้ฐานข้อมูล PostgreSQL แบบ persistent
+และ S3-compatible storage สำหรับไฟล์ที่อัปโหลด เพราะ filesystem ของ Vercel เป็นแบบชั่วคราว
 
-ตั้งค่า environment variables สำหรับ production ใน Vercel ด้วย:
+### ตั้งค่า Vercel ก่อน deploy
 
-- `DATABASE_URL` — connection URL ของ PostgreSQL
-- `DJANGO_SECRET_KEY` — secret key ที่สุ่มและไม่ซ้ำ
-- `DJANGO_DEBUG` — `False`
-- `DJANGO_ALLOWED_HOSTS` — hostname ของ Vercel project และ custom domain (คั่นด้วย comma)
-- `DJANGO_CSRF_TRUSTED_ORIGINS` — URL แบบ `https://` ของ hostname เหล่านั้น (คั่นด้วย comma)
+1. ตั้ง Root Directory ของ Vercel เป็นโฟลเดอร์ที่มี `manage.py` และเชื่อม Git repository
+2. สร้าง PostgreSQL database และ S3-compatible bucket พร้อม access key ที่มีสิทธิ์อ่าน/เขียน bucket นั้น
+3. เพิ่ม Environment Variables ใน Vercel Project Settings ให้ครบทั้ง Production และ Preview ตามต้องการ:
 
-หลังตั้งค่า `DATABASE_URL` แล้ว ให้รัน `python manage.py migrate` กับฐานข้อมูล production ก่อนเปิดใช้งาน
+   | ตัวแปร | ค่า |
+   |---|---|
+   | `DATABASE_URL` | PostgreSQL connection URL |
+   | `DJANGO_SECRET_KEY` | secret แบบสุ่มเฉพาะโปรเจกต์ |
+   | `DJANGO_DEBUG` | `False` |
+   | `DJANGO_ALLOWED_HOSTS` | hostname ของเว็บ คั่นหลายค่าโดยใช้ comma |
+   | `DJANGO_CSRF_TRUSTED_ORIGINS` | origin แบบ `https://...` คั่นหลายค่าโดยใช้ comma |
+   | `AWS_STORAGE_BUCKET_NAME` | ชื่อ S3-compatible bucket |
+   | `AWS_ACCESS_KEY_ID` | access key ของ bucket |
+   | `AWS_SECRET_ACCESS_KEY` | secret key ของ bucket |
+   | `AWS_S3_REGION_NAME` | region ของ storage (จำเป็นเมื่อกำหนด endpoint; ใช้ `auto` สำหรับ R2) |
+   | `AWS_S3_ENDPOINT_URL` | endpoint URL (ใช้กับ S3-compatible provider เช่น R2; เว้นว่างสำหรับ AWS S3) |
 
-> **⚠️ หมายเหตุสำคัญ:** โค้ดทั้งหมดเขียนด้วยมือในสภาพแวดล้อมที่ไม่มีอินเทอร์เน็ต/ไม่สามารถติดตั้ง
-> Django ได้จริง จึงตรวจสอบได้แค่ความถูกต้องของไวยากรณ์ Python (`py_compile`) และตรวจทาน
-> ความสอดคล้องของชื่อฟิลด์/URL/เทมเพลตด้วยมืออย่างละเอียด **แต่ยังไม่เคยรัน `runserver` จริง**
-> กรุณารันตามขั้นตอนข้างต้นแล้วทดสอบอีกครั้ง หากเจอ error ส่งข้อความกลับมาได้เลย จะแก้ไขให้ทันที
+   ห้ามใส่ secret ลงใน Git หรือส่งผ่านแชต ไฟล์ของนักเรียนและเอกสารเก็บเป็น private object
+   และระบบสร้าง signed URL สำหรับการเข้าถึง
+   สำหรับ Preview ให้ตั้งค่าตัวแปรชุดเดียวกันโดยใช้ฐานข้อมูลและ bucket สำหรับทดสอบแยกจาก
+   Production และเพิ่ม hostname ของ Preview ใน `DJANGO_ALLOWED_HOSTS` กับ
+   `DJANGO_CSRF_TRUSTED_ORIGINS`
+4. Deploy จาก Vercel หรือ push ไปยัง branch ที่เชื่อมไว้ หากยังขาด `DATABASE_URL` หรือค่าของ
+   object storage แอปจะหยุดพร้อมข้อความแจ้งสาเหตุ แทนการทำงานแบบเสี่ยงข้อมูลสูญหาย
+5. เตรียมฐานข้อมูล Production โดยรันคำสั่งต่อไปนี้จาก environment ที่ตั้งค่า `DATABASE_URL`
+   เป็นของ production แล้ว:
+
+   ```bash
+   python manage.py migrate
+   python manage.py seed_courses
+   python manage.py createsuperuser
+   ```
+
+คำสั่งเหล่านี้ต้องใช้ environment variables ของ PostgreSQL และ S3 bucket ชุดเดียวกับ Production
+โดยเฉพาะ `seed_courses` ที่บันทึกโปสเตอร์ไปยัง media storage
+
+ฐานข้อมูล Production เริ่มแยกจาก `db.sqlite3` ในเครื่อง ข้อมูลนักเรียน/คอร์สเดิมจะไม่ถูกย้ายขึ้น
+อัตโนมัติ และห้ามใช้ `seed_courses --with-demo-users` บน Production
 
 ### บัญชีทดสอบ (ถ้าใช้ `--with-demo-users`)
 

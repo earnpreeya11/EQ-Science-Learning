@@ -71,6 +71,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "django.contrib.humanize",
+    "storages",
     # แอปหลักของระบบ LMS
     "lms.apps.LmsConfig",
 ]
@@ -171,12 +172,59 @@ USE_TZ = True
 # =========================================================================
 # Static & media files
 # =========================================================================
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# Vercel's filesystem is temporary, so uploaded media must use persistent storage.
+AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME")
+if AWS_STORAGE_BUCKET_NAME:
+    from django.core.exceptions import ImproperlyConfigured
+
+    AWS_S3_REGION_NAME = os.environ.get("AWS_S3_REGION_NAME") or None
+    AWS_S3_ENDPOINT_URL = os.environ.get("AWS_S3_ENDPOINT_URL") or None
+    missing_storage_credentials = [
+        variable
+        for variable in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY")
+        if not os.environ.get(variable)
+    ]
+    if missing_storage_credentials:
+        raise ImproperlyConfigured(
+            "S3-compatible media storage requires " + ", ".join(missing_storage_credentials)
+        )
+    if AWS_S3_ENDPOINT_URL and not AWS_S3_REGION_NAME:
+        raise ImproperlyConfigured(
+            "AWS_S3_REGION_NAME is required when AWS_S3_ENDPOINT_URL is configured "
+            "(use 'auto' for Cloudflare R2)."
+        )
+
+    STORAGES = {
+        "default": {
+            "BACKEND": "storages.backends.s3.S3Storage",
+            "OPTIONS": {
+                "bucket_name": AWS_STORAGE_BUCKET_NAME,
+                "region_name": AWS_S3_REGION_NAME,
+                "endpoint_url": AWS_S3_ENDPOINT_URL,
+                "access_key": os.environ["AWS_ACCESS_KEY_ID"],
+                "secret_key": os.environ["AWS_SECRET_ACCESS_KEY"],
+                "querystring_auth": True,
+                "file_overwrite": False,
+            },
+        },
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+        },
+    }
+elif os.environ.get("VERCEL") == "1":
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured(
+        "Vercel requires S3-compatible persistent media storage. "
+        "Set AWS_STORAGE_BUCKET_NAME, AWS_ACCESS_KEY_ID, and AWS_SECRET_ACCESS_KEY."
+    )
 
 # ขนาดไฟล์อัปโหลดสูงสุดที่ยอมให้ใช้หน่วยความจำก่อนเขียนลงดิสก์ชั่วคราว (10 MB)
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
