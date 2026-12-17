@@ -10,8 +10,11 @@ admin.py — ระบบหลังบ้านแอดมิน (Full Contro
     - LearningSession                : ตรวจสอบประวัติการเข้าเรียน/สถานะวิดีโอ (ระบบสร้างให้อัตโนมัติ)
 """
 from django.contrib import admin
+from django import forms
+from django.contrib.auth.admin import GroupAdmin
 from django.contrib.auth.admin import UserAdmin
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, Permission, User
+from django.db.models import Case, IntegerField, Value, When
 from django.urls import reverse
 from django.utils.html import format_html
 
@@ -24,6 +27,93 @@ from .models import (
     Period,
     StudentProfile,
 )
+
+
+class PermissionChoiceField(forms.ModelMultipleChoiceField):
+    ACTION_LABELS = {
+        "add": "เพิ่ม",
+        "change": "แก้ไข",
+        "delete": "ลบ",
+        "view": "ดู",
+    }
+    MODEL_LABELS = {
+        ("admin", "logentry"): ("1. ระบบและการจัดการสิทธิ์", "บันทึกการทำงาน"),
+        ("auth", "group"): ("1. ระบบและการจัดการสิทธิ์", "กลุ่มผู้ใช้"),
+        ("auth", "permission"): ("1. ระบบและการจัดการสิทธิ์", "สิทธิ์"),
+        ("auth", "user"): ("1. ระบบและการจัดการสิทธิ์", "ผู้ใช้"),
+        ("contenttypes", "contenttype"): ("1. ระบบและการจัดการสิทธิ์", "ประเภทเนื้อหา"),
+        ("lms", "course"): ("2. ระบบคอร์สเรียนและนักเรียน", "คอร์สเรียน"),
+        ("lms", "courselevelaccess"): ("2. ระบบคอร์สเรียนและนักเรียน", "สิทธิ์การเข้าถึงเลเวล"),
+        ("lms", "enrollment"): ("2. ระบบคอร์สเรียนและนักเรียน", "สถานะนักเรียน"),
+        ("lms", "learningsession"): ("2. ระบบคอร์สเรียนและนักเรียน", "บันทึกการเข้าเรียน"),
+        ("lms", "level"): ("2. ระบบคอร์สเรียนและนักเรียน", "เลเวล"),
+        ("lms", "period"): ("2. ระบบคอร์สเรียนและนักเรียน", "คาบเรียน"),
+        ("lms", "studentprofile"): ("2. ระบบคอร์สเรียนและนักเรียน", "ข้อมูลนักเรียน"),
+        ("lms", "teacheraccount"): (
+            "2. ระบบคอร์สเรียนและนักเรียน",
+            "บัญชีครู (สำหรับครูผู้สอนเท่านั้น)",
+        ),
+        ("sessions", "session"): ("2. ระบบคอร์สเรียนและนักเรียน", "รอบการใช้งาน"),
+    }
+    MODEL_ORDER = tuple(MODEL_LABELS)
+
+    def label_from_instance(self, permission):
+        content_type = permission.content_type
+        group_label, model_label = self.MODEL_LABELS.get(
+            (content_type.app_label, content_type.model),
+            ("2. ระบบคอร์สเรียนและนักเรียน", "ข้อมูลอื่น"),
+        )
+        action = permission.codename.partition("_")[0]
+        action_label = self.ACTION_LABELS.get(action, "จัดการ")
+        return f"{group_label} | {model_label} | {action_label}"
+
+
+class StaffGroupAdmin(GroupAdmin):
+    fieldsets = (
+        ("ข้อมูลกลุ่มผู้ใช้งาน", {"fields": ("name",)}),
+        ("กำหนดสิทธิ์การใช้งาน", {"fields": ("permissions",)}),
+    )
+
+    def formfield_for_manytomany(self, db_field, request=None, **kwargs):
+        if db_field.name == "permissions":
+            model_order = Case(
+                *[
+                    When(
+                        content_type__app_label=app_label,
+                        content_type__model=model,
+                        then=Value(index),
+                    )
+                    for index, (app_label, model) in enumerate(PermissionChoiceField.MODEL_ORDER)
+                ],
+                default=Value(len(PermissionChoiceField.MODEL_ORDER)),
+                output_field=IntegerField(),
+            )
+            action_order = Case(
+                When(codename__startswith="add_", then=Value(0)),
+                When(codename__startswith="change_", then=Value(1)),
+                When(codename__startswith="delete_", then=Value(2)),
+                When(codename__startswith="view_", then=Value(3)),
+                default=Value(4),
+                output_field=IntegerField(),
+            )
+            kwargs["queryset"] = (
+                Permission.objects.select_related("content_type")
+                .exclude(
+                    content_type__app_label="auth",
+                    content_type__model="permission",
+                    codename="change_permission",
+                )
+                .annotate(_permission_model_order=model_order, _permission_action_order=action_order)
+                .order_by("_permission_model_order", "_permission_action_order", "codename")
+            )
+            kwargs["form_class"] = PermissionChoiceField
+            kwargs["label"] = "สิทธิ์ที่สมาชิกกลุ่มนี้ได้รับ"
+            kwargs["help_text"] = "เลือกสิทธิ์ที่สมาชิกกลุ่มนี้ต้องใช้ในการทำงาน"
+        return super().formfield_for_manytomany(db_field, request=request, **kwargs)
+
+
+admin.site.unregister(Group)
+admin.site.register(Group, StaffGroupAdmin)
 
 
 # =========================================================================

@@ -1,19 +1,18 @@
 {% extends "lms/base.html" %}
 {% load lms_extras %}
 
-{% block title %}แนบลิงก์คาบเรียน — {{ SITE_SHORT_NAME }}{% endblock %}
+{% block title %}จัดการไฟล์คาบเรียน — {{ SITE_SHORT_NAME }}{% endblock %}
 
 {% block content %}
 <div class="section-head">
   <div>
-    <h1>แนบลิงก์คาบเรียน</h1>
-    <p>เลือกเลเวลของคอร์สที่ต้องการ แล้วแนบลิงก์ให้คาบที่ 1–12 — นักเรียนที่ได้รับสิทธิ์เลเวลนั้นจะกดดูได้ทันที</p>
+    <h1>จัดการไฟล์คาบเรียน</h1>
+    <p>เลือกเลเวลเพื่อแก้ไขหัวข้อ รายละเอียด รูปแบบการเรียน และไฟล์ของแต่ละคาบ</p>
   </div>
 </div>
 
 <div class="alert alert-info" style="margin-bottom:1.4rem;">
-  💡 รองรับลิงก์ <strong>YouTube · Google Drive · Google Slides · Vimeo · ไฟล์วิดีโอ (.mp4)</strong> และลิงก์เว็บอื่นๆ
-  &nbsp;|&nbsp; ตัวเลขบนปุ่มคือ <strong>จำนวนคาบที่แนบลิงก์แล้ว / จำนวนคาบทั้งหมด</strong> (สีเขียว = แนบครบทุกคาบ)
+  📎 ตัวเลขบนปุ่มคือ <strong>จำนวนคาบที่แนบไฟล์แล้ว / จำนวนคาบทั้งหมด</strong> (สีเขียว = แนบไฟล์ครบทุกคาบ)
 </div>
 
 {% for row in rows %}
@@ -34,9 +33,9 @@
   <div class="content-levels">
     {% for item in row.levels %}
       <a href="{% url 'lms:staff_level_periods' row.course.slug item.level.code %}"
-         class="level-chip {% if item.complete %}is-complete{% elif item.with_link %}is-partial{% endif %}">
+         class="level-chip {% if item.complete %}is-complete{% elif item.with_files %}is-partial{% endif %}">
         <span class="level-chip__code">{{ item.level.code }}</span>
-        <span class="level-chip__count">{{ item.with_link }}/{{ item.total }}</span>
+        <span class="level-chip__count">{{ item.with_files }}/{{ item.total }}</span>
         <span class="level-chip__cat">{{ item.level.get_category_display }}</span>
       </a>
     {% empty %}

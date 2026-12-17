@@ -4,3 +4,5 @@ xhtml2pdf>=0.2.15
 dj-database-url>=2.2,<3.0
 psycopg[binary]>=3.2,<4.0
 django-storages[s3]>=1.14.6,<2.0
+google-api-python-client>=2.150,<3.0
+google-auth>=2.35,<3.0

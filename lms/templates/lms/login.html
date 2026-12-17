@@ -53,9 +53,11 @@
       <button type="submit" class="btn btn-primary btn-block btn-lg">เข้าสู่ระบบ</button>
     </form>
 
-    <p style="text-align:center;margin-top:1.4rem;font-size:0.82rem;color:var(--text-muted);">
-      ลืมรหัสผ่าน? กรุณาติดต่อผู้ดูแลระบบ (แอดมิน) &nbsp;·&nbsp; โทร. 081-491-9359
-    </p>
+    {% if login_role == 'student' %}
+      <p class="alert alert-info" style="margin-top:1.4rem;">
+        หากลืมรหัสผ่านหรือต้องการเปลี่ยนรหัสผ่าน กรุณาติดต่อแอดมินโดยตรงที่ EQ.Science
+      </p>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

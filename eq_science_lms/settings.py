@@ -55,7 +55,9 @@ if not DEBUG:
         raise ImproperlyConfigured(
             "โหมดใช้งานจริงต้องตั้งค่า DJANGO_ALLOWED_HOSTS เป็นโดเมนของเว็บ เช่น ชื่อคุณ.pythonanywhere.com"
         )
-    # คุกกี้ล็อกอินส่งเฉพาะผ่าน https (ปิดได้ด้วย DJANGO_SECURE_COOKIES=False หากทดสอบผ่าน http เท่านั้น)
+    # Production ใช้ HTTPS เท่านั้น; ระหว่างทดสอบ HTTP ต้องปิดทั้ง redirect และ secure cookies
+    SECURE_SSL_REDIRECT = os.environ.get("DJANGO_SECURE_SSL_REDIRECT", "True") == "True"
+    SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_SECURE_HSTS_SECONDS", "3600"))
     SESSION_COOKIE_SECURE = os.environ.get("DJANGO_SECURE_COOKIES", "True") == "True"
     CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 
@@ -110,7 +112,7 @@ ASGI_APPLICATION = "eq_science_lms.asgi.application"
 
 
 # =========================================================================
-# Database — SQLite locally, PostgreSQL on Vercel via DATABASE_URL
+# Database — SQLite by default; optional PostgreSQL via DATABASE_URL
 # =========================================================================
 DATABASE_URL = os.environ.get("DATABASE_URL")
 if DATABASE_URL:
@@ -134,7 +136,7 @@ else:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
+            "NAME": Path(os.environ.get("DJANGO_SQLITE_PATH", BASE_DIR / "db.sqlite3")),
         }
     }
 
@@ -144,20 +146,13 @@ else:
 # =========================================================================
 AUTH_PASSWORD_VALIDATORS = [
     {
-        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
-    },
-    {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
         "OPTIONS": {"min_length": 6},
-    },
-    {
-        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
     },
     {
         "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
     },
 ]
-# หมายเหตุ: ปรับ min_length หรือปิดบางตัวได้หากต้องการตั้งรหัสผ่านง่ายๆ ให้เด็กเล็ก
 
 
 # =========================================================================
@@ -177,11 +172,30 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = Path(os.environ.get("DJANGO_MEDIA_ROOT", BASE_DIR / "media"))
+
+# Google integrations are optional until their IDs are configured. Keep the service
+# account file outside the repository and grant it access to the selected resources.
+GOOGLE_SERVICE_ACCOUNT_FILE = os.environ.get("GOOGLE_SERVICE_ACCOUNT_FILE")
+GOOGLE_SHEETS_SPREADSHEET_ID = os.environ.get("GOOGLE_SHEETS_SPREADSHEET_ID")
+GOOGLE_DRIVE_FOLDER_ID = os.environ.get("GOOGLE_DRIVE_FOLDER_ID")
+SITE_BASE_URL = os.environ.get("SITE_BASE_URL", "").rstrip("/")
+
+if GOOGLE_SHEETS_SPREADSHEET_ID or GOOGLE_DRIVE_FOLDER_ID:
+    from django.core.exceptions import ImproperlyConfigured
+
+    if not GOOGLE_SERVICE_ACCOUNT_FILE:
+        raise ImproperlyConfigured(
+            "Set GOOGLE_SERVICE_ACCOUNT_FILE to enable Google Sheets or Drive."
+        )
+    if not Path(GOOGLE_SERVICE_ACCOUNT_FILE).is_file():
+        raise ImproperlyConfigured(
+            "GOOGLE_SERVICE_ACCOUNT_FILE must point to an existing service-account JSON file."
+        )
 
 # Vercel's filesystem is temporary, so uploaded media must use persistent storage.
 AWS_STORAGE_BUCKET_NAME = os.environ.get("AWS_STORAGE_BUCKET_NAME")
-if AWS_STORAGE_BUCKET_NAME:
+if AWS_STORAGE_BUCKET_NAME and not GOOGLE_DRIVE_FOLDER_ID:
     from django.core.exceptions import ImproperlyConfigured
 
     AWS_S3_REGION_NAME = os.environ.get("AWS_S3_REGION_NAME") or None
@@ -218,13 +232,24 @@ if AWS_STORAGE_BUCKET_NAME:
             "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
         },
     }
-elif os.environ.get("VERCEL") == "1":
+elif os.environ.get("VERCEL") == "1" and not GOOGLE_DRIVE_FOLDER_ID:
     from django.core.exceptions import ImproperlyConfigured
 
     raise ImproperlyConfigured(
         "Vercel requires S3-compatible persistent media storage. "
         "Set AWS_STORAGE_BUCKET_NAME, AWS_ACCESS_KEY_ID, and AWS_SECRET_ACCESS_KEY."
     )
+
+# Explicit Drive configuration takes precedence over S3 for user-uploaded media.
+if GOOGLE_DRIVE_FOLDER_ID:
+    STORAGES = {
+        "default": {
+            "BACKEND": "lms.integrations.google_drive.GoogleDriveStorage",
+        },
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage",
+        },
+    }
 
 # ขนาดไฟล์อัปโหลดสูงสุดที่ยอมให้ใช้หน่วยความจำก่อนเขียนลงดิสก์ชั่วคราว (10 MB)
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024

@@ -34,7 +34,6 @@
   tr.even td { background-color: #f8fafc; }
   .badge { padding: 2px 8px; border-radius: 8px; font-size: 8pt; color: #ffffff; }
   .badge-success { background-color: #16a34a; }
-  .badge-onprocess { background-color: #0ea5e9; }
   .footer-note { margin-top: 18px; font-size: 8pt; color: #94a3b8; }
 </style>
 </head>
@@ -55,11 +54,11 @@
         <th width="13%">ชื่อนักเรียน</th>
         <th width="21%">หลักสูตร</th>
         <th width="6%">เลเวล</th>
-        <th width="8%">คาบเรียน</th>
-        <th width="9%">สถานะ VDO</th>
-        <th width="11%">เวลาเริ่ม (Start)</th>
-        <th width="11%">เวลาสิ้นสุด (Stop)</th>
-        <th width="7%">Hold Date Time</th>
+        <th width="7%">คาบเรียน</th>
+        <th width="8%">รูปแบบ</th>
+        <th width="9%">สถานะการเรียน</th>
+        <th width="11%">เวลาเริ่ม</th>
+        <th width="11%">เวลาสิ้นสุด</th>
       </tr>
     </thead>
     <tbody>
@@ -71,16 +70,16 @@
         <td class="wrap">{{ row.period.level.course.name }}</td>
         <td>{{ row.period.level.code }}</td>
         <td>คาบที่ {{ row.period.number }}</td>
+        <td>{{ row.period.get_learning_format_display }}</td>
         <td>
           {% if row.status == 'success' %}
             <span class="badge badge-success">Success</span>
           {% else %}
-            <span class="badge badge-onprocess">OnProcess</span>
+            <span>NotSuccess</span>
           {% endif %}
         </td>
         <td>{{ row.start_datetime|date:"d/m/Y H:i" }}</td>
         <td>{% if row.stop_datetime %}{{ row.stop_datetime|date:"d/m/Y H:i" }}{% else %}-{% endif %}</td>
-        <td>{% if row.hold_datetime %}{{ row.hold_datetime|date:"d/m/Y H:i" }}{% else %}-{% endif %}</td>
       </tr>
       {% empty %}
       <tr><td colspan="10">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</td></tr>

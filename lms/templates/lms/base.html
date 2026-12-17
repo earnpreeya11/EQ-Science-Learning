@@ -31,7 +31,7 @@
         {% if user.is_staff %}
           <a href="{% url 'lms:staff_dashboard' %}" class="{% if request.resolver_match.url_name == 'staff_dashboard' %}active{% endif %}">หลังบ้านแอดมิน</a>
           <a href="{% url 'lms:staff_student_list' %}" class="{% if request.resolver_match.url_name == 'staff_student_list' %}active{% endif %}">นักเรียน</a>
-          <a href="{% url 'lms:staff_content' %}" class="{% if request.resolver_match.url_name == 'staff_content' or request.resolver_match.url_name == 'staff_level_periods' %}active{% endif %}">แนบลิงก์คาบเรียน</a>
+          <a href="{% url 'lms:staff_content' %}" class="{% if request.resolver_match.url_name == 'staff_content' or request.resolver_match.url_name == 'staff_level_periods' %}active{% endif %}">จัดการไฟล์คาบเรียน</a>
           <a href="{% url 'lms:report_3_1' %}" class="{% if request.resolver_match.url_name == 'report_3_1' %}active{% endif %}">รายงาน 3.1</a>
           <a href="{% url 'lms:report_3_2' %}" class="{% if request.resolver_match.url_name == 'report_3_2' %}active{% endif %}">รายงาน 3.2</a>
           <a href="/admin/" target="_blank" rel="noopener">Django Admin</a>

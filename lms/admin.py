@@ -2,16 +2,23 @@
 admin.py — ระบบหลังบ้านแอดมิน (Full Control)
 
 ครอบคลุม:
-    - Course / Level / Period      : จัดการหลักสูตร-เลเวล-คาบเรียน (inline ซ้อนกัน)
+    - Course / Level / Period      : จัดการหลักสูตรและเลเวลใน Course; คาบเรียนในส่วนแยก
     - User (ขยายเพิ่ม StudentProfile): ตั้ง Username/Password + ข้อมูลนักเรียนในหน้าเดียว
     - StudentProfile                : ภาพรวมนักเรียน + Enrollment + CourseLevelAccess แบบ inline
     - Enrollment                    : สถานะ Active / Hold / Drop
     - CourseLevelAccess             : ปลดล็อก/ล็อกเลเวล (มี action ปลดล็อกทีละหลายรายการ)
-    - LearningSession                : ตรวจสอบประวัติการเข้าเรียน/สถานะวิดีโอ (ระบบสร้างให้อัตโนมัติ)
+    - LearningSession                : ตรวจสอบประวัติการเข้าเรียน (ระบบสร้างให้อัตโนมัติ)
 """
+from types import MethodType
+
+from django import forms
 from django.contrib import admin
+from django.contrib.auth.admin import GroupAdmin as DjangoGroupAdmin
 from django.contrib.auth.admin import UserAdmin
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, Permission, User
+from django.contrib.admin.views.main import ChangeList
+from django.core.paginator import Paginator
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.urls import reverse
 from django.utils.html import format_html
 
@@ -25,28 +32,120 @@ from .models import (
     Level,
     Period,
     StudentProfile,
+    TEACHER_GROUP_NAME,
+    TeacherAccount,
 )
+from .forms import EnabledPasswordAdminChangeForm, StudentStatusAdminAuthenticationForm
+
+admin.site.login_form = StudentStatusAdminAuthenticationForm
+
+
+class PermissionChoiceField(forms.ModelMultipleChoiceField):
+    ACTION_LABELS = {
+        "add": "เพิ่ม",
+        "change": "แก้ไข",
+        "delete": "ลบ",
+        "view": "ดู",
+    }
+    MODEL_LABELS = {
+        ("admin", "logentry"): ("1. ระบบและการจัดการสิทธิ์", "บันทึกการทำงาน"),
+        ("auth", "group"): ("1. ระบบและการจัดการสิทธิ์", "กลุ่มผู้ใช้"),
+        ("auth", "permission"): ("1. ระบบและการจัดการสิทธิ์", "สิทธิ์"),
+        ("auth", "user"): ("1. ระบบและการจัดการสิทธิ์", "ผู้ใช้"),
+        ("contenttypes", "contenttype"): ("1. ระบบและการจัดการสิทธิ์", "ประเภทเนื้อหา"),
+        ("lms", "course"): ("2. ระบบคอร์สเรียนและนักเรียน", "คอร์สเรียน"),
+        ("lms", "courselevelaccess"): ("2. ระบบคอร์สเรียนและนักเรียน", "สิทธิ์การเข้าถึงเลเวล"),
+        ("lms", "enrollment"): ("2. ระบบคอร์สเรียนและนักเรียน", "สถานะนักเรียน"),
+        ("lms", "learningsession"): ("2. ระบบคอร์สเรียนและนักเรียน", "บันทึกการเข้าเรียน"),
+        ("lms", "level"): ("2. ระบบคอร์สเรียนและนักเรียน", "เลเวล"),
+        ("lms", "period"): ("2. ระบบคอร์สเรียนและนักเรียน", "คาบเรียน"),
+        ("lms", "studentprofile"): ("2. ระบบคอร์สเรียนและนักเรียน", "ข้อมูลนักเรียน"),
+        ("lms", "teacheraccount"): (
+            "2. ระบบคอร์สเรียนและนักเรียน",
+            "บัญชีครู (สำหรับครูผู้สอนเท่านั้น)",
+        ),
+        ("sessions", "session"): ("2. ระบบคอร์สเรียนและนักเรียน", "รอบการใช้งาน"),
+    }
+    MODEL_ORDER = tuple(MODEL_LABELS)
+
+    def label_from_instance(self, permission):
+        content_type = permission.content_type
+        group_label, model_label = self.MODEL_LABELS.get(
+            (content_type.app_label, content_type.model),
+            ("2. ระบบคอร์สเรียนและนักเรียน", "ข้อมูลอื่น"),
+        )
+        action, separator, _ = permission.codename.partition("_")
+        action_label = self.ACTION_LABELS.get(action, "จัดการ")
+        return f"{group_label} | {model_label} | {action_label}"
+
+
+class StaffGroupAdmin(DjangoGroupAdmin):
+    fieldsets = (
+        ("ข้อมูลกลุ่มผู้ใช้งาน", {"fields": ("name",)}),
+        ("กำหนดสิทธิ์การใช้งาน", {"fields": ("permissions",)}),
+    )
+    list_display = ["name", "permission_count"]
+    search_fields = ["name"]
+
+    def formfield_for_manytomany(self, db_field, request=None, **kwargs):
+        if db_field.name == "permissions":
+            model_order = Case(
+                *[
+                    When(
+                        content_type__app_label=app_label,
+                        content_type__model=model,
+                        then=Value(index),
+                    )
+                    for index, (app_label, model) in enumerate(PermissionChoiceField.MODEL_ORDER)
+                ],
+                default=Value(len(PermissionChoiceField.MODEL_ORDER)),
+                output_field=IntegerField(),
+            )
+            action_order = Case(
+                When(codename__startswith="add_", then=Value(0)),
+                When(codename__startswith="change_", then=Value(1)),
+                When(codename__startswith="delete_", then=Value(2)),
+                When(codename__startswith="view_", then=Value(3)),
+                default=Value(4),
+                output_field=IntegerField(),
+            )
+            kwargs["queryset"] = (
+                Permission.objects.select_related("content_type")
+                .exclude(
+                    content_type__app_label="auth",
+                    content_type__model="permission",
+                    codename="change_permission",
+                )
+                .annotate(_permission_model_order=model_order, _permission_action_order=action_order)
+                .order_by("_permission_model_order", "_permission_action_order", "codename")
+            )
+            kwargs["form_class"] = PermissionChoiceField
+            kwargs["label"] = "สิทธิ์ที่สมาชิกกลุ่มนี้ได้รับ"
+            kwargs["help_text"] = "เลือกสิทธิ์ที่สมาชิกกลุ่มนี้ต้องใช้ในการทำงาน"
+        return super().formfield_for_manytomany(db_field, request=request, **kwargs)
+
+    @admin.display(description="จำนวนสิทธิ์")
+    def permission_count(self, group):
+        return group.permissions.count()
+
+
+admin.site.unregister(Group)
+admin.site.register(Group, StaffGroupAdmin)
 
 
 # =========================================================================
-# Course → Level → Period
+# Course → Level; Periods are managed in their single dedicated section.
 # =========================================================================
-
-class PeriodInline(admin.TabularInline):
-    model = Period
-    extra = 1
-    fields = ["number", "title", "video_url", "material_file"]
-    ordering = ["number"]
 
 
 @admin.register(Level)
 class LevelAdmin(admin.ModelAdmin):
-    list_display = ["code", "course", "category", "name", "order", "period_count_display"]
+    list_display = ["code", "course", "category", "name", "period_count_display"]
     list_filter = ["category", "course"]
     search_fields = ["code", "name", "course__name"]
-    ordering = ["course", "order", "code"]
+    ordering = ["course", "code"]
     autocomplete_fields = ["course"]
-    inlines = [PeriodInline]
+    fields = ["course", "code", "category", "name"]
 
     @admin.display(description="จำนวนคาบ")
     def period_count_display(self, obj):
@@ -56,22 +155,29 @@ class LevelAdmin(admin.ModelAdmin):
 class LevelInline(admin.TabularInline):
     model = Level
     extra = 0
-    fields = ["code", "category", "name", "order"]
-    ordering = ["order", "code"]
-    show_change_link = True
+    fields = ["code", "category", "name"]
+    ordering = ["code"]
 
 
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
-    list_display = ["poster_preview", "name", "age_range", "schedule", "level_count_display", "is_active", "order"]
+    list_display = [
+        "course_number",
+        "poster_preview",
+        "name",
+        "age_range",
+        "schedule",
+        "level_count_display",
+        "is_active",
+    ]
     list_filter = ["is_active"]
     search_fields = ["name", "description", "age_range"]
     prepopulated_fields = {"slug": ("name",)}
     inlines = [LevelInline]
     fieldsets = (
-        (None, {"fields": ("name", "slug", "description", "poster")}),
+        (None, {"fields": ("course_number", "name", "slug", "description", "poster")}),
         ("ข้อมูลสำหรับหน้าคอร์ส", {"fields": ("age_range", "schedule")}),
-        ("การแสดงผล", {"fields": ("is_active", "order")}),
+        ("การแสดงผล", {"fields": ("is_active",)}),
     )
 
     @admin.display(description="โปสเตอร์")
@@ -91,18 +197,14 @@ class CourseAdmin(admin.ModelAdmin):
 
 @admin.register(Period)
 class PeriodAdmin(admin.ModelAdmin):
-    """ทะเบียนแยกต่างหากของ Period ใช้ค้นหา/แก้ไขแบบเต็มฟอร์ม (นอกเหนือจาก inline ใน Level)"""
+    """ทะเบียนคาบเรียน ใช้ค้นหาและแก้ไขคาบเรียนทั้งหมดจากส่วนเดียว"""
 
-    list_display = ["level", "number", "title", "has_video_display", "has_material_display"]
+    list_display = ["level", "number", "title", "learning_format", "has_material_display"]
     list_filter = ["level__course", "level__category"]
     search_fields = ["title", "level__code", "level__course__name"]
-    ordering = ["level__course", "level__order", "number"]
+    ordering = ["level__course__course_number", "level__code", "number"]
     autocomplete_fields = ["level"]
-    fields = ["level", "number", "title", "description", "video_url", "material_file"]
-
-    @admin.display(description="มีวิดีโอ", boolean=True)
-    def has_video_display(self, obj):
-        return bool(obj.video_url)
+    fields = ["level", "number", "title", "description", "learning_format", "material_file"]
 
     @admin.display(description="มีไฟล์ประกอบ", boolean=True)
     def has_material_display(self, obj):
@@ -113,42 +215,131 @@ class PeriodAdmin(admin.ModelAdmin):
 # User (+StudentProfile inline) — ตั้ง Username/Password ของนักเรียนตรงนี้
 # =========================================================================
 
+class TeacherUserChangeList(ChangeList):
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(
+            Q(username__istartswith="kru") | Q(groups__name=TEACHER_GROUP_NAME)
+        ).distinct()
+
+
 class StudentProfileInline(admin.StackedInline):
     model = StudentProfile
     can_delete = False
-    verbose_name_plural = "ข้อมูลนักเรียน (Student Profile)"
+    verbose_name_plural = "ข้อมูลนักเรียน"
     fk_name = "user"
-    fields = ["student_code", "phone", "parent_name", "parent_phone", "birth_date", "photo", "note"]
+    fields = [
+        "student_code",
+        "national_id",
+        "phone",
+        "parent_name",
+        "parent_phone",
+        "birth_date",
+        "photo",
+        "note",
+    ]
 
 
 class CustomUserAdmin(UserAdmin):
+    change_password_form = EnabledPasswordAdminChangeForm
+    change_list_template = "admin/auth/user/change_list.html"
     inlines = [StudentProfileInline]
     list_display = [
         "username",
-        "student_code_display",
         "first_name",
         "last_name",
         "email",
         "is_staff",
         "is_active",
     ]
-    list_select_related = ["student_profile"]
     list_filter = ["is_staff", "is_active", "is_superuser"]
 
-    @admin.display(description="รหัสนักเรียน")
-    def student_code_display(self, instance):
-        try:
-            return instance.student_profile.student_code
-        except StudentProfile.DoesNotExist:
-            return "—"
+    def get_changelist(self, request, **kwargs):
+        return TeacherUserChangeList
+
+    def changelist_view(self, request, extra_context=None):
+        student_page_number = request.GET.get("students_p", "1")
+        query_params = request.GET.copy()
+        query_params.pop("students_p", None)
+        request.GET = query_params
+
+        student_profiles = StudentProfile.objects.select_related("user").prefetch_related(
+            "enrollments__course"
+        )
+        search_term = request.GET.get("q", "").strip()
+        if search_term:
+            student_profiles = student_profiles.filter(
+                Q(student_code__icontains=search_term)
+                | Q(user__username__icontains=search_term)
+                | Q(user__first_name__icontains=search_term)
+                | Q(user__last_name__icontains=search_term)
+                | Q(user__email__icontains=search_term)
+            )
+        student_page = Paginator(student_profiles.order_by("student_code"), 25).get_page(student_page_number)
+        context = {
+            **(extra_context or {}),
+            "student_page": student_page,
+            "student_query_string": request.GET.urlencode(),
+        }
+        return super().changelist_view(request, extra_context=context)
 
 
 admin.site.unregister(User)
 admin.site.register(User, CustomUserAdmin)
 
 
+@admin.register(TeacherAccount)
+class TeacherAccountAdmin(admin.ModelAdmin):
+    list_display = [
+        "username",
+        "first_name",
+        "last_name",
+        "email",
+        "staff_access_display",
+        "active_status_display",
+    ]
+    list_filter = ["is_staff", "is_active"]
+    search_fields = ["username", "first_name", "last_name", "email"]
+    ordering = ["username"]
+    fields = ["username", "first_name", "last_name", "email", "is_staff", "is_active", "groups"]
+    readonly_fields = ["username"]
+    filter_horizontal = ["groups"]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).filter(
+            Q(username__istartswith="kru") | Q(groups__name=TEACHER_GROUP_NAME)
+        ).distinct()
+
+    def formfield_for_manytomany(self, db_field, request=None, **kwargs):
+        if db_field.name == "groups":
+            kwargs["queryset"] = Group.objects.filter(name=TEACHER_GROUP_NAME)
+            kwargs["label"] = "กลุ่มครู"
+            kwargs["help_text"] = "ใช้ระบุบทบาทครู ไม่ได้เปิดสิทธิ์เข้าหลังบ้านให้อัตโนมัติ"
+        return super().formfield_for_manytomany(db_field, request=request, **kwargs)
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if db_field.name == "is_staff":
+            kwargs["label"] = "เข้าใช้ระบบจัดการได้"
+        elif db_field.name == "is_active":
+            kwargs["label"] = "บัญชีเปิดใช้งาน"
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
+
+    @admin.display(description="เข้าใช้ระบบจัดการได้", boolean=True)
+    def staff_access_display(self, obj):
+        return obj.is_staff
+
+    @admin.display(description="บัญชีเปิดใช้งาน", boolean=True)
+    def active_status_display(self, obj):
+        return obj.is_active
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
 # =========================================================================
-# StudentProfile (มุมมองจากฝั่งนักเรียน) — รวม Enrollment + CourseLevelAccess
+# StudentProfile (สำหรับครูผู้สอน) — รวม Enrollment + CourseLevelAccess
 # =========================================================================
 
 class EnrollmentInline(admin.TabularInline):
@@ -174,6 +365,7 @@ class StudentProfileAdmin(admin.ModelAdmin):
         "phone",
         "parent_name",
         "active_courses_display",
+        "can_login_display",
         "manage_access_link",
     ]
     search_fields = [
@@ -186,6 +378,11 @@ class StudentProfileAdmin(admin.ModelAdmin):
     ]
     inlines = [EnrollmentInline, CourseLevelAccessInline]
     autocomplete_fields = ["user"]
+    fieldsets = (
+        ("ข้อมูลบัญชีนักเรียน", {"fields": ("user", "student_code", "national_id")}),
+        ("ข้อมูลติดต่อ", {"fields": ("phone", "parent_name", "parent_phone")}),
+        ("ข้อมูลเพิ่มเติม", {"fields": ("birth_date", "photo", "note")}),
+    )
 
     @admin.display(description="ชื่อ-นามสกุล")
     def full_name_display(self, obj):
@@ -198,6 +395,10 @@ class StudentProfileAdmin(admin.ModelAdmin):
             for e in obj.enrollments.filter(status=Enrollment.Status.ACTIVE).select_related("course")
         ]
         return ", ".join(names) if names else "—"
+
+    @admin.display(description="เข้าสู่ระบบได้", boolean=True)
+    def can_login_display(self, obj):
+        return not obj.login_blocked
 
     @admin.display(description="จัดการสิทธิ์เลเวล")
     def manage_access_link(self, obj):
@@ -212,46 +413,26 @@ class StudentProfileAdmin(admin.ModelAdmin):
 
 
 # =========================================================================
-# Enrollment (มุมมองรายการรวมทุกคน — ใช้แก้ไข/ค้นหาสถานะแบบรวดเร็ว)
-# =========================================================================
-
-@admin.register(Enrollment)
-class EnrollmentAdmin(admin.ModelAdmin):
-    list_display = [
-        "student",
-        "course",
-        "status",
-        "start_date",
-        "end_date",
-        "hold_start_date",
-        "hold_end_date",
-        "drop_date",
-    ]
-    list_filter = ["status", "course"]
-    search_fields = [
-        "student__student_code",
-        "student__user__username",
-        "student__user__first_name",
-        "student__user__last_name",
-        "course__name",
-    ]
-    autocomplete_fields = ["student", "course"]
-    date_hierarchy = "created_at"
-    list_per_page = 50
-
-
-# =========================================================================
 # CourseLevelAccess — ปลดล็อก/ล็อกเลเวล พร้อม Bulk Action
 # =========================================================================
 
 @admin.register(CourseLevelAccess)
 class CourseLevelAccessAdmin(admin.ModelAdmin):
-    list_display = ["student", "level", "unlocked", "unlocked_at", "unlocked_by"]
+    list_display = ["student", "level", "access_status_display", "unlocked_at", "unlocked_by"]
     list_filter = ["unlocked", "level__course", "level__category"]
     search_fields = ["student__student_code", "student__user__username", "level__code"]
     autocomplete_fields = ["student", "level"]
     actions = ["unlock_selected", "lock_selected"]
     list_per_page = 50
+    fieldsets = (
+        ("นักเรียนและเลเวล", {"fields": ("student", "level")}),
+        ("สถานะสิทธิ์การเรียน", {"fields": ("unlocked", "unlocked_at", "unlocked_by")}),
+    )
+    readonly_fields = ["unlocked_at", "unlocked_by"]
+
+    @admin.display(description="สถานะสิทธิ์การเรียน")
+    def access_status_display(self, obj):
+        return "ปลดล็อกแล้ว" if obj.unlocked else "ยังไม่ปลดล็อก"
 
     @admin.action(description="✅ ปลดล็อกเลเวลที่เลือก")
     def unlock_selected(self, request, queryset):
@@ -282,8 +463,6 @@ class LearningSessionAdmin(admin.ModelAdmin):
         "status",
         "start_datetime",
         "stop_datetime",
-        "hold_datetime",
-        "is_interrupted_display",
     ]
     list_filter = ["status", "period__level__course", "period__level__category"]
     search_fields = ["student__student_code", "student__user__username", "period__level__code"]
@@ -291,13 +470,22 @@ class LearningSessionAdmin(admin.ModelAdmin):
     autocomplete_fields = ["student", "period"]
     list_per_page = 50
 
-    @admin.display(description="ถูกขัดจังหวะ", boolean=True)
-    def is_interrupted_display(self, obj):
-        return obj.is_interrupted
-
     def has_add_permission(self, request):
         # เซสชันถูกสร้างโดยระบบติดตามวิดีโออัตโนมัติเท่านั้น ไม่ควรเพิ่มเองด้วยมือ
         return False
+
+
+def _course_catalog_app_list(self, request, app_label=None):
+    app_list = admin.AdminSite.get_app_list(self, request, app_label)
+    for app in app_list:
+        if app["app_label"] == "lms":
+            app["models"] = [
+                model for model in app["models"] if model["object_name"] != "Level"
+            ]
+    return [app for app in app_list if app["models"]]
+
+
+admin.site.get_app_list = MethodType(_course_catalog_app_list, admin.site)
 
 
 # จำกัดจำนวนครั้งที่ล็อกอินผิดของหน้า /admin/login/ ด้วย (เป็นเป้าหมายยอดนิยมของการเดารหัสผ่าน)

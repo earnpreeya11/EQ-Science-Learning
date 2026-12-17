@@ -12,7 +12,7 @@
 
 <div class="section-head">
   <div>
-    <h1>จัดการสิทธิ์การเข้าถึงเลเวล</h1>
+    <h1>จัดการสิทธิ์ผู้ใช้งาน — สิทธิ์การเข้าถึงเลเวล</h1>
     <p>{{ profile.full_name }} · รหัสนักเรียน {{ profile.student_code }} · Username: {{ profile.user.username }}</p>
   </div>
   <div class="row-actions">
@@ -31,7 +31,7 @@
     <h3 style="margin-bottom:1rem;">{{ item.course.name }}</h3>
     <div class="level-grid">
       {% for row in item.levels %}
-      <label class="level-card {% if row.level.category == 'intermediate' %}is-intermediate{% elif row.level.category == 'advanced' %}is-advanced{% endif %}" style="cursor:pointer;display:flex;">
+      <label class="level-card {% if row.level.category == 'intermediate' %}is-intermediate{% elif row.level.category == 'advanced' or row.level.category == 'double_advanced' %}is-advanced{% endif %}" style="cursor:pointer;display:flex;">
         <span class="badge {{ row.level.category|level_badge }}">{{ row.level.get_category_display }}</span>
         <div class="level-card__code">{{ row.level.code }}</div>
         {% if row.level.name %}<div>{{ row.level.name }}</div>{% endif %}

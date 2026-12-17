@@ -7,7 +7,7 @@
 <div class="section-head">
   <div>
     <h1>รายงาน 3.2 — แยกตามคลาสและนักเรียน</h1>
-    <p>กรองข้อมูลตามหลักสูตร ระดับ สถานะนักเรียน สถานะความคืบหน้า และช่วงวันที่</p>
+    <p>กรองข้อมูลตามหลักสูตร ระดับ สถานะนักเรียน สถานะการเรียน และช่วงวันที่</p>
   </div>
 </div>
 
@@ -58,7 +58,7 @@
     <thead>
       <tr>
         <th>ลำดับ</th><th>รหัสนักเรียน</th><th>ชื่อนักเรียน</th><th>หลักสูตร</th><th>เลเวล</th>
-        <th>คาบเรียน</th><th>สถานะ VDO</th><th>เวลาเริ่ม / สิ้นสุด</th><th>Hold Date Time</th>
+        <th>คาบเรียน</th><th>รูปแบบ</th><th>สถานะการเรียน</th><th>เวลาเริ่ม / สิ้นสุด</th>
       </tr>
     </thead>
     <tbody>
@@ -70,12 +70,12 @@
         <td>{{ row.period.level.course.name }}</td>
         <td><span class="badge {{ row.period.level.category|level_badge }}">{{ row.period.level.code }}</span></td>
         <td>คาบที่ {{ row.period.number }}</td>
+        <td>{{ row.period.get_learning_format_display }}</td>
         <td><span class="badge {{ row.status|status_badge }}">{{ row.get_status_display }}</span></td>
         <td style="font-size:0.84rem;">
           เริ่ม: {{ row.start_datetime|thai_datetime }}
           {% if row.stop_datetime %}<br>สิ้นสุด: {{ row.stop_datetime|thai_datetime }}{% endif %}
         </td>
-        <td>{% if row.hold_datetime %}{{ row.hold_datetime|thai_datetime }}{% else %}—{% endif %}</td>
       </tr>
       {% empty %}
       <tr><td colspan="9" class="report-empty">ไม่พบข้อมูลตามเงื่อนไขที่เลือก</td></tr>

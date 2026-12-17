@@ -21,7 +21,7 @@
   <div class="row-actions">
     {% if unlocked and not user.is_staff %}<span class="badge badge-active">🔓 ปลดล็อกแล้ว</span>{% endif %}
     {% if user.is_staff %}
-      <a href="{% url 'lms:staff_level_periods' course.slug level.code %}" class="btn btn-primary btn-sm">🔗 แนบลิงก์คาบเรียน</a>
+      <a href="{% url 'lms:staff_level_periods' course.slug level.code %}" class="btn btn-primary btn-sm">📎 จัดการไฟล์คาบเรียน</a>
     {% endif %}
   </div>
 </div>
@@ -45,15 +45,15 @@
           <strong>คาบที่ {{ period.number }}{% if period.title %} — {{ period.title }}{% endif %}</strong>
           {% if session and session.status == 'success' %}<span>เรียนจบเมื่อ {{ session.stop_datetime|thai_datetime }}</span>
           {% elif session %}<span>เข้าเรียนล่าสุด {{ session.start_datetime|thai_datetime }}</span>
-          {% elif period.video_url %}<span>{{ period.video_info.icon }} {{ period.video_info.provider }}</span>
-          {% elif not period.material_file %}<span>ยังไม่มีเนื้อหา — รอผู้ดูแลระบบแนบลิงก์</span>
+          {% elif period.material_file %}<span>{{ period.get_learning_format_display }} · มีไฟล์คาบเรียน</span>
+          {% else %}<span>ยังไม่มีไฟล์คาบเรียน — รอผู้ดูแลระบบแนบไฟล์</span>
           {% endif %}
         </div>
         <div class="period-row__status">
           {% if session.status == 'success' %}
             <span class="badge badge-success">✓ Success</span>
           {% elif session %}
-            <span class="badge badge-onprocess">OnProcess</span>
+            <span class="badge badge-default">NotSuccess</span>
           {% else %}
             <span class="badge badge-default">ยังไม่เริ่มเรียน</span>
           {% endif %}

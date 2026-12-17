@@ -28,11 +28,12 @@ from lms.models import (
 )
 
 # ---------------------------------------------------------------------------
-# ข้อมูลคอร์สจริง สรุปมาจากโปสเตอร์ทั้ง 6 ภาพใน Project Knowledge
+# คอร์สที่มีโปสเตอร์และหลักสูตรพร้อมสร้างเลเวล/คาบเรียนตั้งต้น
 # ---------------------------------------------------------------------------
 COURSES_DATA = [
     {
-        "name": "IoT อัจฉริยะ และการเขียนโปรแกรมภาษา C",
+        "course_number": 5,
+        "name": "การพัฒนาโครงงานอัจฉริยะด้วย Smart IOT",
         "description": (
             "การพัฒนาโครงงานอัจฉริยะ IoT และการเขียนโปรแกรมภาษา C เรียนรู้จากการลงมือทำจริง "
             "เชื่อมต่ออุปกรณ์ผ่าน Internet & Wi-Fi เขียนโปรแกรมด้วยภาษา C พื้นฐานแน่น ใช้งานได้จริง "
@@ -41,10 +42,10 @@ COURSES_DATA = [
         "age_range": "มัธยมต้น - มหาวิทยาลัย",
         "schedule": "เสาร์ 10:00-12:00 น. / อาทิตย์ 15:30-17:30 น.",
         "poster_file": "course_iot_c.jpg",
-        "order": 1,
     },
     {
-        "name": "Micro:bit สำหรับเยาวชน",
+        "course_number": 6,
+        "name": "การพัฒนาโครงงานด้วย Microbit",
         "description": (
             "เรียนรู้ Micro:bit อย่างเข้าใจ สนุก และใช้งานได้จริง พัฒนาความคิดสร้างสรรค์และทักษะการแก้ปัญหา "
             "ลงมือสร้างผลงานจริง เช่น ถังขยะอัจฉริยะ เครื่องวัดอุณหภูมิ ระบบรดน้ำต้นไม้อัตโนมัติ และหุ่นยนต์อัจฉริยะ "
@@ -53,10 +54,10 @@ COURSES_DATA = [
         "age_range": "ประถม - มัธยม และผู้ใหญ่ทั่วไป",
         "schedule": "สอบถามรอบเรียนได้ที่ผู้ดูแลระบบ",
         "poster_file": "course_microbit.jpg",
-        "order": 2,
     },
     {
-        "name": "Python Data Science",
+        "course_number": 3,
+        "name": "การเขียนโปรแกรมภาษาไพธอน (Python Data Science)",
         "description": (
             "OPEN NOW PYTHON DATA SCIENCE — Code the Future เรียนรู้ Python Programming, "
             "Internet of Things (IoT), AI & Automation, Data Analysis, Dashboard & Cloud "
@@ -65,10 +66,10 @@ COURSES_DATA = [
         "age_range": "ป.5 - มัธยมปลาย",
         "schedule": "อาทิตย์ 13:00-15:00 น.",
         "poster_file": "course_python_ds.png",
-        "order": 3,
     },
     {
-        "name": "เขียนโปรแกรมทำเกม Roblox",
+        "course_number": 18,
+        "name": "Roblox For Creator",
         "description": (
             "เปิดคอร์สเรียนเขียนโปรแกรมทำ ROBLOX สร้างเกมสุดเจ๋งได้ด้วยตัวเอง! "
             "เรียนรู้พื้นฐานการเขียนโปรแกรมภาษา Lua ใช้งาน Roblox Studio สร้างโลกของตัวเอง "
@@ -77,31 +78,30 @@ COURSES_DATA = [
         "age_range": "ทุกวัยทุกระดับ (ไม่ต้องมีพื้นฐาน)",
         "schedule": "สอบถามรอบเรียนได้ที่ผู้ดูแลระบบ",
         "poster_file": "course_roblox.jpg",
-        "order": 4,
     },
     {
-        "name": "AI Coding & Animation Class",
+        "course_number": 1,
+        "name": "Coding Animation/Game ป.1-ป.6",
         "description": (
             "เรียนสนุก ได้ทักษะที่ใช้ได้จริง! พื้นฐานโค้ดดิ้งและ AI แบบง่าย ออกแบบตัวละครและฉากพร้อมใส่เอฟเฟกต์ "
             "ใช้ AI ช่วยเล่าเรื่อง (Storytelling) สร้างสรรค์ผลงาน Animation ของตัวเอง "
             "พร้อมนำเสนอผลงานและรับใบประกาศนียบัตร"
         ),
-        "age_range": "ป.3 - ป.6",
+        "age_range": "ป.1 - ป.6",
         "schedule": "ทุกวันอาทิตย์ 10:00-12:00 น.",
         "poster_file": "course_ai_animation.jpg",
-        "order": 5,
     },
     {
-        "name": "Coding for Kids ด้วย ScratchJr",
+        "course_number": 2,
+        "name": "Coding Animation อ.3-ป.2",
         "description": (
             "มาเรียนรู้ไปด้วยกัน! เรียน Coding ผ่านเกมและการ์ตูนแสนสนุกด้วยโปรแกรม ScratchJr "
             "ฝึกความคิดสร้างสรรค์ พัฒนาทักษะการคิดอย่างเป็นระบบ เรียนรู้ผ่าน Visual Programming "
             "ปลอดภัย เข้าใจง่าย เหมาะสำหรับการเริ่มต้นสร้างอนาคตด้านโค้ดดิ้งของลูกน้อย"
         ),
-        "age_range": "เด็ก 4-6 ปี",
+        "age_range": "อ.3 - ป.2",
         "schedule": "วันอาทิตย์ 13:00-15:00 น.",
         "poster_file": "course_scratchjr.png",
-        "order": 6,
     },
 ]
 
@@ -135,7 +135,7 @@ class Command(BaseCommand):
         self._seed_courses()
         if options["with_demo_users"]:
             self._seed_demo_users()
-        self.stdout.write(self.style.SUCCESS("\nSeed ข้อมูลเรียบร้อยแล้ว ✅"))
+        self.stdout.write(self.style.SUCCESS("\nSeed ข้อมูลเรียบร้อยแล้ว"))
 
     @transaction.atomic
     def _seed_courses(self):
@@ -143,12 +143,12 @@ class Command(BaseCommand):
 
         for data in COURSES_DATA:
             course, created = Course.objects.get_or_create(
-                name=data["name"],
+                course_number=data["course_number"],
                 defaults={
+                    "name": data["name"],
                     "description": data["description"],
                     "age_range": data["age_range"],
                     "schedule": data["schedule"],
-                    "order": data["order"],
                     "is_active": True,
                 },
             )
@@ -162,11 +162,11 @@ class Command(BaseCommand):
             status = "สร้างใหม่" if created else "มีอยู่แล้ว (ข้าม/เติมโปสเตอร์ถ้ายังไม่มี)"
             self.stdout.write(f"  • {course.name} — {status}")
 
-            for order, (category, code) in enumerate(LEVEL_STRUCTURE, start=1):
+            for category, code in LEVEL_STRUCTURE:
                 level, _ = Level.objects.get_or_create(
                     course=course,
                     code=code,
-                    defaults={"category": category, "order": order},
+                    defaults={"category": category},
                 )
                 for number in range(1, PERIODS_PER_LEVEL + 1):
                     Period.objects.get_or_create(
@@ -208,14 +208,14 @@ class Command(BaseCommand):
             defaults={"student_code": "EQ0001", "phone": "0800000000", "parent_name": "ผู้ปกครองทดสอบ"},
         )
 
-        first_course = Course.objects.order_by("order", "name").first()
+        first_course = Course.objects.order_by("course_number", "name").first()
         if first_course:
             Enrollment.objects.get_or_create(
                 student=profile,
                 course=first_course,
                 defaults={"status": Enrollment.Status.ACTIVE, "start_date": timezone.localdate()},
             )
-            first_level = first_course.levels.order_by("order", "code").first()
+            first_level = first_course.levels.order_by("code").first()
             if first_level:
                 access, _ = CourseLevelAccess.objects.get_or_create(student=profile, level=first_level)
                 if not access.unlocked:

@@ -1,0 +1,58 @@
+{% extends "admin/change_list.html" %}
+
+{% block result_list %}
+  <h2>บัญชีครู</h2>
+  {{ block.super }}
+
+  <div class="module">
+    <h2>บัญชีนักเรียน</h2>
+    <div class="results">
+      <table id="student_accounts_result_list">
+        <thead>
+          <tr>
+            <th>ชื่อผู้ใช้</th>
+            <th>รหัสนักเรียน</th>
+            <th>ชื่อ-นามสกุล</th>
+            <th>อีเมล</th>
+            <th>สถานะนักเรียน</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for profile in student_page %}
+            <tr class="{% cycle 'row1' 'row2' %}">
+              <th>
+                <a href="{% url 'admin:auth_user_change' profile.user_id %}">{{ profile.user.username }}</a>
+              </th>
+              <td>{{ profile.student_code }}</td>
+              <td>{{ profile.full_name }}</td>
+              <td>{{ profile.user.email|default:"—" }}</td>
+              <td>
+                {% for enrollment in profile.enrollments.all %}
+                  <div>{{ enrollment.course.name }}: {{ enrollment.get_status_display }}</div>
+                {% empty %}
+                  ยังไม่ลงทะเบียน
+                {% endfor %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="5">ไม่พบนักเรียน</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if student_page.has_other_pages %}
+      <p class="paginator">
+        {% if student_page.has_previous %}
+          <a href="?{% if student_query_string %}{{ student_query_string }}&amp;{% endif %}students_p={{ student_page.previous_page_number }}">ก่อนหน้า</a>
+        {% endif %}
+        หน้า {{ student_page.number }} จาก {{ student_page.paginator.num_pages }}
+        {% if student_page.has_next %}
+          <a href="?{% if student_query_string %}{{ student_query_string }}&amp;{% endif %}students_p={{ student_page.next_page_number }}">ถัดไป</a>
+        {% endif %}
+      </p>
+    {% endif %}
+  </div>
+{% endblock %}

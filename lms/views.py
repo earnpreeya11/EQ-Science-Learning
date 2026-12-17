@@ -8,23 +8,27 @@ views.py — Views ทั้งหมดของระบบ EQ.Science Center 
     4) Staff / Reports — หลังบ้านแอดมิน, ปลดล็อกเลเวล, รายงาน 3.1 และ 3.2 (+ Print PDF)
 """
 import io
+import mimetypes
 import os
+from pathlib import Path
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.contrib.auth.views import LoginView
+from django.contrib.auth.views import LoginView, redirect_to_login
 from django.core.paginator import Paginator
+from django.core.files.storage import default_storage
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.db.models import F, Q
 from django.forms import modelformset_factory
-from django.http import HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from .forms import PeriodLinkForm, ReportFilterForm, StyledAuthenticationForm
+from .forms import PeriodContentForm, ReportFilterForm, StyledAuthenticationForm
 from .models import (
     Course,
     CourseLevelAccess,
@@ -94,7 +98,7 @@ _patch_xhtml2pdf_local_files()
 
 def dashboard(request):
     """หน้าแรก: แสดงรายชื่อ+โปสเตอร์คอร์สแบบการ์ด (Public)"""
-    courses = Course.objects.all().order_by("order", "name")
+    courses = Course.objects.all().order_by("course_number", "name")
     if not request.user.is_staff:
         courses = courses.filter(is_active=True)
     return render(request, "lms/dashboard.html", {"courses": courses})
@@ -106,7 +110,7 @@ def course_detail(request, slug):
     if not request.user.is_staff:
         qs = qs.filter(is_active=True)
     course = get_object_or_404(qs, slug=slug)
-    levels = course.levels.all().order_by("order", "code")
+    levels = course.levels.all().order_by("code")
 
     unlocked_level_ids = set()
     profile = get_student_profile(request.user)
@@ -125,6 +129,41 @@ def course_detail(request, slug):
             "is_staff_viewer": request.user.is_staff,
         },
     )
+
+
+def serve_media(request, path):
+    """Serve media from configured storage only after checking access permissions."""
+    normalized_path = path.replace("\\", "/")
+    if any(part in ("", ".", "..") for part in normalized_path.split("/")):
+        raise Http404
+
+    if not default_storage.exists(path):
+        raise Http404
+
+    period = Period.objects.filter(material_file=path).select_related("level").first()
+    if period:
+        if not request.user.is_authenticated:
+            return redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
+        if not has_level_access(request.user, period.level):
+            raise PermissionDenied("คุณยังไม่ได้รับสิทธิ์เข้าถึงไฟล์นี้")
+    elif StudentProfile.objects.filter(photo=path).exists():
+        if not request.user.is_authenticated:
+            return redirect_to_login(request.get_full_path(), settings.LOGIN_URL)
+        if not request.user.is_staff:
+            raise PermissionDenied("ไฟล์รูปนักเรียนสำหรับผู้ดูแลระบบเท่านั้น")
+    elif not Course.objects.filter(poster=path).exists():
+        raise Http404
+    elif not request.user.is_staff and not Course.objects.filter(poster=path, is_active=True).exists():
+        raise Http404
+
+    content_type = mimetypes.guess_type(Path(path).name)[0] or "application/octet-stream"
+    response = FileResponse(
+        default_storage.open(path, "rb"),
+        content_type=content_type,
+        as_attachment=bool(period) or not content_type.startswith("image/"),
+    )
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 # =========================================================================
@@ -185,7 +224,7 @@ def student_home(request):
     course_summaries = []
     for enrollment in enrollments:
         course = enrollment.course
-        levels = course.levels.all().order_by("order", "code")
+        levels = course.levels.all().order_by("code")
         unlocked_ids = set(
             profile.level_access.filter(level__course=course, unlocked=True).values_list("level_id", flat=True)
         )
@@ -292,7 +331,7 @@ def api_session_start(request, period_id):
         LearningSession.objects.filter(
             student=profile,
             period=period,
-            status=LearningSession.Status.ON_PROCESS,
+            status=LearningSession.Status.NOT_SUCCESS,
             stop_datetime__isnull=True,
         )
         .order_by("-start_datetime")
@@ -313,11 +352,19 @@ def api_session_complete(request, period_id):
         return JsonResponse({"ok": True, "tracked": False})
 
     session_id = request.POST.get("session_id")
-    session = LearningSession.objects.filter(pk=session_id, student=profile, period=period).first()
+    session = LearningSession.objects.filter(
+        pk=session_id,
+        student=profile,
+        period=period,
+        status=LearningSession.Status.NOT_SUCCESS,
+    ).first()
     if not session:
         session = (
             LearningSession.objects.filter(
-                student=profile, period=period, status=LearningSession.Status.ON_PROCESS
+                student=profile,
+                period=period,
+                status=LearningSession.Status.NOT_SUCCESS,
+                stop_datetime__isnull=True,
             )
             .order_by("-start_datetime")
             .first()
@@ -334,7 +381,7 @@ def api_session_complete(request, period_id):
 def api_session_beacon(request, period_id):
     """
     เรียกผ่าน navigator.sendBeacon เมื่อผู้เรียนปิด/ออกจากหน้าจอกลางคัน (ก่อนเรียนจบ)
-    Stamp Stop Date Time คู่กับ Hold Date Time ทันที (ค่าเริ่มต้นของ Hold Date Time คือ None)
+    บันทึกเวลา Stop และคงสถานะเป็น NotSuccess
     """
     period = get_object_or_404(Period, pk=period_id)
     profile = get_student_profile(request.user)
@@ -346,7 +393,7 @@ def api_session_beacon(request, period_id):
                 LearningSession.objects.filter(
                     student=profile,
                     period=period,
-                    status=LearningSession.Status.ON_PROCESS,
+                    status=LearningSession.Status.NOT_SUCCESS,
                     stop_datetime__isnull=True,
                 )
                 .order_by("-start_datetime")
@@ -371,10 +418,11 @@ def staff_dashboard(request):
         "active_count": Enrollment.objects.filter(status=Enrollment.Status.ACTIVE).count(),
         "hold_count": Enrollment.objects.filter(status=Enrollment.Status.HOLD).count(),
         "drop_count": Enrollment.objects.filter(status=Enrollment.Status.DROP).count(),
+        "success_count": Enrollment.objects.filter(status=Enrollment.Status.SUCCESS).count(),
         "recent_sessions": LearningSession.objects.select_related(
             "student__user", "period__level__course"
         ).order_by("-start_datetime")[:10],
-        "courses": Course.objects.all().order_by("order", "name"),
+        "courses": Course.objects.all().order_by("course_number", "name"),
     }
     return render(request, "lms/staff/staff_dashboard.html", context)
 
@@ -383,7 +431,11 @@ def staff_dashboard(request):
 def staff_student_list(request):
     """รายชื่อนักเรียนทั้งหมด — ค้นหา และลิงก์ไปหน้าจัดการสิทธิ์ปลดล็อกเลเวลของแต่ละคน"""
     q = request.GET.get("q", "").strip()
-    students = StudentProfile.objects.select_related("user").order_by("student_code")
+    students = (
+        StudentProfile.objects.select_related("user")
+        .prefetch_related("enrollments__course")
+        .order_by("student_code")
+    )
     if q:
         students = students.filter(
             Q(student_code__icontains=q)
@@ -399,10 +451,10 @@ def student_access(request, pk):
     """จัดการสิทธิ์ปลดล็อกเลเวลของนักเรียนรายคน (ติ๊กเลือก + ปุ่มบันทึก)"""
     profile = get_object_or_404(StudentProfile, pk=pk)
     enrolled_course_ids = profile.enrollments.values_list("course_id", flat=True)
-    courses = Course.objects.filter(id__in=enrolled_course_ids).order_by("order", "name")
+    courses = Course.objects.filter(id__in=enrolled_course_ids).order_by("course_number", "name")
     if not courses.exists():
         # ยังไม่มีการลงทะเบียนคอร์สใดเลย — แสดงคอร์สทั้งหมดไว้เผื่อแอดมินต้องการเปิดสิทธิ์ล่วงหน้า
-        courses = Course.objects.all().order_by("order", "name")
+        courses = Course.objects.all().order_by("course_number", "name")
 
     if request.method == "POST":
         unlocked_ids = {int(x) for x in request.POST.getlist("unlocked_levels")}
@@ -421,7 +473,7 @@ def student_access(request, pk):
     courses_with_levels = []
     for course in courses:
         level_rows = []
-        for level in course.levels.all().order_by("order", "code"):
+        for level in course.levels.all().order_by("code"):
             access = access_map.get(level.id)
             level_rows.append({"level": level, "unlocked": access.unlocked if access else False})
         courses_with_levels.append({"course": course, "levels": level_rows})
@@ -433,24 +485,24 @@ def student_access(request, pk):
     )
 
 
-# ---- จัดการเนื้อหา: แนบลิงก์ให้แต่ละคาบเรียน ---------------------------------
+# ---- จัดการเนื้อหา: แนบไฟล์ให้แต่ละคาบเรียน -----------------------------------
 
 @staff_required
 def staff_content(request):
-    """ศูนย์รวมการแนบลิงก์ — เลือกเลเวลของแต่ละคอร์ส เพื่อแนบ/แก้ไขลิงก์ให้คาบเรียน 1-12"""
-    courses = Course.objects.all().order_by("order", "name").prefetch_related("levels__periods")
+    """ศูนย์รวมไฟล์คาบเรียน — เลือกเลเวลเพื่อแนบ/แก้ไขไฟล์ของแต่ละคาบ"""
+    courses = Course.objects.all().order_by("course_number", "name").prefetch_related("levels__periods")
     rows = []
     for course in courses:
         level_rows = []
         for level in course.levels.all():
             periods = list(level.periods.all())
-            with_link = sum(1 for p in periods if p.video_url)
+            with_files = sum(1 for p in periods if p.material_file)
             level_rows.append(
                 {
                     "level": level,
-                    "with_link": with_link,
+                    "with_files": with_files,
                     "total": len(periods),
-                    "complete": bool(periods) and with_link == len(periods),
+                    "complete": bool(periods) and with_files == len(periods),
                 }
             )
         rows.append({"course": course, "levels": level_rows})
@@ -459,19 +511,19 @@ def staff_content(request):
 
 @staff_required
 def staff_level_periods(request, slug, code):
-    """แนบ/แก้ไขลิงก์ (YouTube, Google Drive, Vimeo, ไฟล์วิดีโอ หรือลิงก์เว็บอื่น) ของคาบเรียนทั้งเลเวลในหน้าเดียว"""
+    """จัดการรายละเอียด รูปแบบ และไฟล์ของคาบเรียนทั้งเลเวลในหน้าเดียว"""
     course = get_object_or_404(Course, slug=slug)
     level = get_object_or_404(Level, course=course, code=code)
     queryset = Period.objects.filter(level=level).order_by("number")
-    PeriodFormSet = modelformset_factory(Period, form=PeriodLinkForm, extra=0)
+    PeriodFormSet = modelformset_factory(Period, form=PeriodContentForm, extra=0)
 
     if request.method == "POST":
-        formset = PeriodFormSet(request.POST, queryset=queryset)
+        formset = PeriodFormSet(request.POST, request.FILES, queryset=queryset)
         if formset.is_valid():
             formset.save()
-            messages.success(request, f"บันทึกลิงก์และหัวข้อคาบเรียนของเลเวล {level.code} เรียบร้อยแล้ว")
+            messages.success(request, f"บันทึกไฟล์และรายละเอียดคาบเรียนของเลเวล {level.code} เรียบร้อยแล้ว")
             return redirect("lms:staff_level_periods", slug=course.slug, code=level.code)
-        messages.error(request, "บันทึกไม่สำเร็จ กรุณาตรวจสอบลิงก์ที่กรอก (ต้องเป็นลิงก์เว็บที่ถูกต้อง เช่น https://youtu.be/...)")
+        messages.error(request, "บันทึกไม่สำเร็จ กรุณาตรวจสอบข้อมูลและไฟล์ที่แนบ")
     else:
         formset = PeriodFormSet(queryset=queryset)
 
@@ -488,7 +540,7 @@ def staff_level_periods(request, slug, code):
 @staff_required
 def report_3_1(request):
     """Report 3.1 — ภาพรวมหลักสูตรทั้งหมด พร้อมโปสเตอร์ และจำนวนระดับ/คาบเรียน"""
-    courses = Course.objects.all().order_by("order", "name").prefetch_related("levels__periods")
+    courses = Course.objects.all().order_by("course_number", "name").prefetch_related("levels__periods")
     return render(request, "lms/staff/report_3_1.html", {"courses": courses})
 
 
@@ -497,7 +549,12 @@ def _build_report_3_2_queryset(get_params):
     form = ReportFilterForm(get_params or None)
     qs = LearningSession.objects.select_related(
         "student__user", "period__level", "period__level__course"
-    ).order_by("period__level__course__name", "student__student_code", "period__level__order", "period__number")
+    ).order_by(
+        "period__level__course__course_number",
+        "student__student_code",
+        "period__level__code",
+        "period__number",
+    )
 
     if form.is_valid():
         cd = form.cleaned_data
@@ -531,7 +588,7 @@ def _describe_filters(form):
     if cd.get("student_status"):
         parts.append(f"สถานะนักเรียน: {dict(Enrollment.Status.choices).get(cd['student_status'])}")
     if cd.get("progress_status"):
-        parts.append(f"สถานะ VDO: {dict(LearningSession.Status.choices).get(cd['progress_status'])}")
+        parts.append(f"สถานะการเรียน: {dict(LearningSession.Status.choices).get(cd['progress_status'])}")
     if cd.get("date_from"):
         parts.append(f"ตั้งแต่: {cd['date_from'].strftime('%d/%m/%Y')}")
     if cd.get("date_to"):
@@ -626,4 +683,59 @@ def report_3_2_print(request):
     response = HttpResponse(result.getvalue(), content_type="application/pdf")
     filename = f"report_3_2_{timezone.localdate().isoformat()}.pdf"
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
+
+
+@staff_required
+def student_learning_history_pdf(request, pk):
+    """พิมพ์ประวัติการเข้าเรียนทั้งหมดของนักเรียนรายคนเป็น PDF"""
+    if not PISA_AVAILABLE:
+        return HttpResponse(
+            "ฟีเจอร์ Print PDF ต้องติดตั้งไลบรารีเพิ่มเติมก่อน กรุณารันคำสั่ง: pip install xhtml2pdf",
+            status=501,
+            content_type="text/plain; charset=utf-8",
+        )
+
+    profile = get_object_or_404(StudentProfile.objects.select_related("user"), pk=pk)
+    rows = (
+        LearningSession.objects.filter(student=profile)
+        .select_related("period__level__course")
+        .order_by(
+            "period__level__course__course_number",
+            "period__level__code",
+            "period__number",
+            "start_datetime",
+        )
+    )
+    html = render_to_string(
+        "lms/staff/student_learning_history_pdf.html",
+        {
+            "profile": profile,
+            "rows": rows,
+            "generated_at": timezone.localtime(),
+            "total_count": rows.count(),
+        },
+    )
+    result = io.BytesIO()
+    try:
+        pdf = pisa.CreatePDF(src=html, dest=result, link_callback=_pdf_link_callback)
+    except Exception:
+        import traceback
+
+        print("=" * 70)
+        print("STUDENT LEARNING HISTORY PDF ERROR:")
+        traceback.print_exc()
+        print("=" * 70)
+        return HttpResponse(
+            "เกิดข้อผิดพลาดขณะสร้างไฟล์ PDF กรุณาตรวจสอบการติดตั้งฟอนต์และไลบรารี",
+            status=500,
+            content_type="text/plain; charset=utf-8",
+        )
+    if pdf.err:
+        return HttpResponse("เกิดข้อผิดพลาดในการสร้างไฟล์ PDF", status=500)
+
+    response = HttpResponse(result.getvalue(), content_type="application/pdf")
+    response["Content-Disposition"] = (
+        f'attachment; filename="student_learning_history_{profile.student_code}.pdf"'
+    )
     return response

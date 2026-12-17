@@ -63,13 +63,14 @@ _STATUS_BADGE_MAP = {
     "hold": "badge-hold",
     "drop": "badge-drop",
     "success": "badge-success",
-    "on_process": "badge-onprocess",
+    "not_success": "badge-default",
 }
 
 _LEVEL_BADGE_MAP = {
     "basic": "badge-basic",
     "intermediate": "badge-intermediate",
     "advanced": "badge-advanced",
+    "double_advanced": "badge-advanced",
 }
 
 

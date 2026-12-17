@@ -46,7 +46,7 @@ python manage.py runserver
 
 | บทบาท    | Username     | Password        |
 |----------|--------------|-----------------|
-| แอดมิน   | `admin`      | `admin12345`    |
+| แอดมิน   | `admin`      | `@admin6769`    |
 | นักเรียน | `student01`  | `student12345`  |
 
 บัญชี `student01` จะถูกลงทะเบียน (Active) ในคอร์สแรก และปลดล็อกเลเวล L1.1 ให้อัตโนมัติ

@@ -1,4 +1,5 @@
 {% extends "lms/base.html" %}
+{% load lms_extras %}
 
 {% block title %}จัดการนักเรียน — {{ SITE_SHORT_NAME }}{% endblock %}
 
@@ -6,7 +7,7 @@
 <div class="section-head">
   <div>
     <h1>นักเรียนทั้งหมด</h1>
-    <p>ค้นหานักเรียน แล้วกดจัดการสิทธิ์ปลดล็อกเลเวล</p>
+    <p>ข้อมูลนักเรียน สถานะ และสิทธิ์การเข้าถึงเลเวลทั้งหมดอยู่ในรายการเดียว</p>
   </div>
   <div class="row-actions">
     <a href="{% url 'admin:auth_user_add' %}" class="btn btn-primary" target="_blank" rel="noopener">+ เพิ่มนักเรียนใหม่</a>
@@ -22,7 +23,7 @@
 <div class="report-table-wrap">
   <table class="report-table">
     <thead>
-      <tr><th>รหัสนักเรียน</th><th>ชื่อ-นามสกุล</th><th>Username</th><th>เบอร์โทร</th><th>ผู้ปกครอง</th><th></th></tr>
+      <tr><th>รหัสนักเรียน</th><th>ชื่อ-นามสกุล</th><th>Username</th><th>สถานะรายคอร์ส</th><th>เข้าสู่ระบบ</th><th>เบอร์โทร</th><th>ผู้ปกครอง</th><th>จัดการ</th></tr>
     </thead>
     <tbody>
       {% for s in students %}
@@ -30,12 +31,21 @@
         <td>{{ s.student_code }}</td>
         <td>{{ s.full_name }}</td>
         <td>{{ s.user.username }}</td>
+        <td>
+          {% for enrollment in s.enrollments.all %}
+            <div>{{ enrollment.course.name }} — <span class="badge {{ enrollment.status|status_badge }}">{{ enrollment.get_status_display }}</span></div>
+          {% empty %}—{% endfor %}
+        </td>
+        <td>{% if s.login_blocked %}<span class="badge badge-drop">ระงับ</span>{% else %}<span class="badge badge-success">ปกติ</span>{% endif %}</td>
         <td>{{ s.phone|default:"—" }}</td>
         <td>{{ s.parent_name|default:"—" }}</td>
-        <td><a href="{% url 'lms:student_access' pk=s.pk %}" class="btn btn-primary btn-sm">🔓 จัดการสิทธิ์</a></td>
+        <td class="row-actions">
+          <a href="{% url 'lms:student_access' pk=s.pk %}" class="btn btn-primary btn-sm">🔓 จัดการสิทธิ์</a>
+          <a href="{% url 'lms:student_learning_history_pdf' pk=s.pk %}" class="btn btn-outline btn-sm">📄 ประวัติ PDF</a>
+        </td>
       </tr>
       {% empty %}
-      <tr><td colspan="6" class="report-empty">ไม่พบนักเรียนที่ค้นหา</td></tr>
+      <tr><td colspan="8" class="report-empty">ไม่พบนักเรียนที่ค้นหา</td></tr>
       {% endfor %}
     </tbody>
   </table>

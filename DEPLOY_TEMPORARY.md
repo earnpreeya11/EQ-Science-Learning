@@ -1,6 +1,7 @@
 # วิธีเปิดใช้งานระบบ EQ.Science Center ให้คนอื่นเข้าใช้แบบชั่วคราว
 
-เลือกใช้ได้ 3 วิธี ตามสถานการณ์ (ทุกวิธีใช้ฐานข้อมูล SQLite เดิม ไม่ต้องติดตั้งอะไรเพิ่มในโปรเจกต์)
+เลือกใช้ได้ 3 วิธี ตามสถานการณ์ โดยไม่ต้องเสียค่าใช้จ่ายฐานข้อมูล:
+วิธี A/B ใช้ SQLite ในเครื่อง และวิธี C ใช้ SQLite บนพื้นที่ไฟล์ฟรีของ PythonAnywhere
 
 | วิธี | เหมาะกับ | ต้องเปิดคอมค้างไว้ | ลิงก์ที่ได้ | เวลาตั้งค่า |
 |---|---|---|---|---|
@@ -12,7 +13,8 @@
 > 1. **เปลี่ยนรหัสผ่านบัญชีตัวอย่าง** `admin / admin12345` และ `student01 / student12345` (รหัสเหล่านี้ถูกเขียนไว้ในคู่มือ ใครก็เดาได้)
 >    → `python manage.py changepassword admin` (หรือเปลี่ยนใน Django Admin → ผู้ใช้)
 > 2. สร้างบัญชีนักเรียนจริงใน Django Admin แล้วลบ/ปิดใช้งาน `student01`
-> 3. สำรองไฟล์ `db.sqlite3` และโฟลเดอร์ `media/` ไว้เสมอ (ข้อมูลทั้งหมดของระบบอยู่ในสองที่นี้)
+> 3. สำรองฐานข้อมูล SQLite และโฟลเดอร์ media ไว้เสมอ (บน PythonAnywhere คือ
+>    `~/eq_science_data/db.sqlite3` และ `~/eq_science_data/media/`)
 
 ---
 
@@ -61,18 +63,18 @@
 ## วิธี C — ฝากบน PythonAnywhere (ฟรี ไม่ต้องเปิดคอม)
 
 ### 1) เตรียมไฟล์โปรเจกต์
-1. คัดลอกโฟลเดอร์โปรเจกต์ (`D:\eq_science_lms\eq_science_lms`) ไปไว้ที่ใหม่ เช่น `D:\deploy\eq_science_lms`
-2. ในโฟลเดอร์ที่คัดลอก **ลบ** `venv` (ถ้ามี), `db.sqlite3`, และโฟลเดอร์ `__pycache__` ทิ้ง
-   **อย่าลบ** `static\fonts\` (ไฟล์ Sarabun) และ `lms\fixtures\posters\`
-3. บีบอัดเป็น `eq_science_lms.zip` (คลิกขวา → Compress to ZIP file) — ให้ไฟล์ `manage.py` อยู่ระดับบนสุดของ zip
+
+ใช้ไฟล์ `eq_science_lms-pythonanywhere-deploy.zip` ที่แนบมากับโปรเจกต์ ซึ่งจัดโครงสร้างให้
+`manage.py` อยู่ระดับบนสุด และไม่รวมฐานข้อมูล, media, virtualenv หรือไฟล์ลับ
 
 ### 2) สมัครและอัปโหลด
 1. สมัครบัญชีฟรี (Beginner) ที่ <https://www.pythonanywhere.com> จะได้ที่อยู่ `ชื่อคุณ.pythonanywhere.com`
-2. แท็บ **Files** → อัปโหลด `eq_science_lms.zip`
+2. แท็บ **Files** → อัปโหลด `eq_science_lms-pythonanywhere-deploy.zip`
 3. แท็บ **Consoles** → เปิด **Bash** แล้วรัน (แทน `ชื่อคุณ` ด้วย username จริง):
    ```bash
-   mkdir -p ~/eq_science_lms && cd ~/eq_science_lms
-   unzip -o ~/eq_science_lms.zip
+   mkdir -p ~/eq_science_lms ~/eq_science_data/media
+   unzip -o ~/eq_science_lms-pythonanywhere-deploy.zip -d ~/eq_science_lms
+   cd ~/eq_science_lms
    ls          # ต้องเห็น manage.py, lms, eq_science_lms, requirements.txt
    ```
 
@@ -81,10 +83,16 @@
 mkvirtualenv eqlms --python=python3.12     # ถ้าไม่มี 3.12 ให้เลือกเวอร์ชัน 3.11–3.13 ที่ระบบมี
 pip install -r requirements.txt
 ```
-(ถ้าขึ้นว่าพื้นที่ดิสก์ไม่พอ ให้ติดตั้งเฉพาะ `pip install "Django>=5.0,<6.0" Pillow` ไปก่อน — ระบบทำงานได้ปกติ ยกเว้นปุ่ม Print PDF)
+(ถ้าขึ้นว่าพื้นที่ดิสก์ไม่พอ ให้ติดตั้งเฉพาะ `pip install "Django>=5.0,<6.0" Pillow "django-storages>=1.14.6,<2.0"` ไปก่อน — ระบบทำงานได้ปกติ ยกเว้นปุ่ม Print PDF)
 
 ### 4) สร้างฐานข้อมูลและข้อมูลตั้งต้น
+
+เก็บข้อมูลไว้นอกโฟลเดอร์โค้ดเพื่อให้คงอยู่เมื่อนำโค้ดชุดใหม่ขึ้นแทน:
+
 ```bash
+mkdir -p ~/eq_science_data/media
+export DJANGO_SQLITE_PATH="$HOME/eq_science_data/db.sqlite3"
+export DJANGO_MEDIA_ROOT="$HOME/eq_science_data/media"
 python manage.py migrate
 python manage.py seed_courses            # สร้าง 6 คอร์ส + เลเวล + คาบเรียน
 python manage.py createsuperuser         # สร้างบัญชีแอดมินจริง (ตั้งรหัสผ่านเอง)
@@ -107,23 +115,31 @@ python manage.py collectstatic --noinput
    os.environ["DJANGO_DEBUG"] = "False"
    os.environ["DJANGO_SECRET_KEY"] = "พิมพ์ข้อความมั่วๆ ยาวๆ 50 ตัวอักษรขึ้นไปตรงนี้"
    os.environ["DJANGO_ALLOWED_HOSTS"] = "ชื่อคุณ.pythonanywhere.com"
+   os.environ["DJANGO_SQLITE_PATH"] = "/home/ชื่อคุณ/eq_science_data/db.sqlite3"
+   os.environ["DJANGO_MEDIA_ROOT"] = "/home/ชื่อคุณ/eq_science_data/media"
+   os.environ["DJANGO_SECURE_SSL_REDIRECT"] = "True"
+   os.environ["DJANGO_SECURE_HSTS_SECONDS"] = "3600"
 
    from django.core.wsgi import get_wsgi_application
    application = get_wsgi_application()
    ```
-5. กลับหน้า **Web** เลื่อนไปหัวข้อ **Static files** เพิ่ม 2 แถว:
+5. กลับหน้า **Web** เลื่อนไปหัวข้อ **Static files** เพิ่มเฉพาะ static files:
 
    | URL | Directory |
    |---|---|
    | `/static/` | `/home/ชื่อคุณ/eq_science_lms/staticfiles` |
-   | `/media/` | `/home/ชื่อคุณ/eq_science_lms/media` |
 
 6. กดปุ่มสีเขียว **Reload** ด้านบน แล้วเปิด `https://ชื่อคุณ.pythonanywhere.com`
 
 ### หมายเหตุ PythonAnywhere (บัญชีฟรี)
 - ต้องเข้าหน้า Web แล้วกดปุ่มต่ออายุ ("Run until ...") เป็นระยะ ไม่เช่นนั้นเว็บจะถูกปิด
 - ถ้าแก้โค้ด/ไฟล์ ต้องกด **Reload** ทุกครั้ง
+- ระบบเปลี่ยนเส้นทาง HTTP ไป HTTPS และส่ง HSTS อายุ 1 ชั่วโมง โดยไม่ครอบคลุม subdomains
 - วิดีโอ YouTube/Google Drive เล่นได้ปกติ เพราะเบราว์เซอร์ของผู้ใช้เป็นฝ่ายโหลดเอง
+- SQLite และไฟล์อัปโหลดจะอยู่ใน `~/eq_science_data/` ซึ่งอยู่นอกโฟลเดอร์โปรเจกต์
+  สำรองโฟลเดอร์นี้ไว้ก่อนอัปเดตหรือย้ายระบบทุกครั้ง
+- อย่าตั้ง `/media/` เป็น Static files ในหน้า Web: Django ตรวจสิทธิ์ล็อกอิน/เลเวลก่อนส่ง
+  เอกสารประกอบและรูปนักเรียน ส่วนโปสเตอร์คอร์สที่เปิดใช้งานดูได้สาธารณะ
 
 ---
 

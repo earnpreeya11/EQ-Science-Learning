@@ -1,11 +1,11 @@
 {% extends "lms/base.html" %}
 {% load lms_extras %}
 
-{% block title %}แนบลิงก์ {{ level.code }} — {{ course.name }} — {{ SITE_SHORT_NAME }}{% endblock %}
+{% block title %}จัดการไฟล์ {{ level.code }} — {{ course.name }} — {{ SITE_SHORT_NAME }}{% endblock %}
 
 {% block content %}
 <div class="breadcrumb">
-  <a href="{% url 'lms:staff_content' %}">แนบลิงก์คาบเรียน</a>
+  <a href="{% url 'lms:staff_content' %}">จัดการไฟล์คาบเรียน</a>
   <span class="sep">/</span>
   <span>{{ course.name }}</span>
   <span class="sep">/</span>
@@ -15,7 +15,7 @@
 <div class="section-head">
   <div>
     <span class="badge {{ level.category|level_badge }}">{{ level.get_category_display }}</span>
-    <h1 style="margin-top:0.5rem;">แนบลิงก์คาบเรียน — {{ level.code }}</h1>
+    <h1 style="margin-top:0.5rem;">จัดการไฟล์คาบเรียน — {{ level.code }}</h1>
     <p>{{ course.name }}</p>
   </div>
   <div class="row-actions">
@@ -26,17 +26,12 @@
 <div class="surface-card help-box">
   <strong>วิธีใช้</strong>
   <ol>
-    <li>คัดลอกลิงก์ของวิดีโอ/สไลด์/เอกสาร แล้ววางในช่อง "ลิงก์เนื้อหาคาบเรียน" ของคาบที่ต้องการ (ช่องไหนไม่ใช้ปล่อยว่างไว้ได้)</li>
-    <li>กดปุ่ม <strong>"บันทึกลิงก์ทั้งหมด"</strong> ด้านล่างสุด — นักเรียนที่ปลดล็อกเลเวลนี้แล้วจะกดดูได้ทันที</li>
+    <li>กรอกหัวข้อและรายละเอียด เลือกรูปแบบการเรียน (Online, Onsite หรือวิดีโอ) และแนบไฟล์คาบเรียน</li>
+    <li>กดปุ่ม <strong>"บันทึกข้อมูลทั้งหมด"</strong> ด้านล่างสุด — นักเรียนที่ได้รับสิทธิ์จะเห็นไฟล์ที่แนบไว้</li>
   </ol>
-  <ul>
-    <li><strong>YouTube</strong> — ฝังเล่นในหน้าเรียนและบันทึกเวลาให้อัตโนมัติ (วิดีโอต้องไม่ปิดการฝัง และตั้งเป็นสาธารณะหรือ "ไม่แสดงในรายการ")</li>
-    <li><strong>Google Drive / Google Slides</strong> — ต้องตั้งการแชร์เป็น <strong>"ทุกคนที่มีลิงก์" (Anyone with the link) → ผู้ดู</strong> ไม่เช่นนั้นนักเรียนจะเปิดไม่ได้</li>
-    <li><strong>ไฟล์ .mp4 / ลิงก์เว็บอื่นๆ</strong> — ไฟล์วิดีโอเล่นในระบบได้เลย ส่วนเว็บอื่นจะขึ้นปุ่ม "เปิดเนื้อหาคาบนี้" ให้นักเรียนกดเปิดในแท็บใหม่</li>
-  </ul>
 </div>
 
-<form method="post">
+<form method="post" enctype="multipart/form-data">
   {% csrf_token %}
   {{ formset.management_form }}
 
@@ -47,7 +42,6 @@
   <div class="link-editor">
     {% for row in rows %}
       {{ row.form.id }}
-      {% with info=row.period.video_info %}
       <div class="link-editor__row {% if row.form.errors %}has-error{% endif %}">
         <div class="link-editor__num">{{ row.period.number }}</div>
 
@@ -58,27 +52,40 @@
             {{ row.form.title.errors }}
           </div>
           <div class="field">
-            <label for="{{ row.form.video_url.id_for_label }}">ลิงก์เนื้อหาคาบเรียน</label>
-            {{ row.form.video_url }}
-            {{ row.form.video_url.errors }}
+            <label for="{{ row.form.description.id_for_label }}">รายละเอียดคาบเรียน</label>
+            {{ row.form.description }}
+            {{ row.form.description.errors }}
+          </div>
+          <div class="field">
+            <label for="{{ row.form.learning_format.id_for_label }}">รูปแบบการเรียน</label>
+            {{ row.form.learning_format }}
+            {{ row.form.learning_format.errors }}
+          </div>
+          <div class="field">
+            <label for="{{ row.form.material_file.id_for_label }}">ไฟล์ประกอบการสอน</label>
+            {{ row.form.material_file }}
+            {% if row.period.material_file %}
+              <a href="{{ row.period.material_file.url }}" target="_blank" rel="noopener noreferrer">
+                ไฟล์ปัจจุบัน: {{ row.period.material_file.name }}
+              </a>
+            {% endif %}
+            {{ row.form.material_file.errors }}
           </div>
         </div>
 
         <div class="link-editor__status">
-          {% if info.kind %}
-            <span class="badge badge-success">{{ info.icon }} {{ info.provider }}</span>
-            <a href="{{ info.url }}" target="_blank" rel="noopener noreferrer">ทดสอบเปิดลิงก์ ↗</a>
+          {% if row.period.material_file %}
+            <span class="badge badge-success">แนบไฟล์แล้ว</span>
           {% else %}
-            <span class="badge badge-default">ยังไม่มีลิงก์</span>
+            <span class="badge badge-default">ยังไม่มีไฟล์</span>
           {% endif %}
         </div>
       </div>
-      {% endwith %}
     {% endfor %}
   </div>
 
   <div class="sticky-save">
-    <button type="submit" class="btn btn-primary btn-lg">💾 บันทึกลิงก์ทั้งหมด</button>
+    <button type="submit" class="btn btn-primary btn-lg">💾 บันทึกข้อมูลทั้งหมด</button>
     <a href="{% url 'lms:staff_content' %}" class="btn btn-ghost">← กลับไปเลือกเลเวลอื่น</a>
   </div>
 </form>

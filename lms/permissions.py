@@ -26,6 +26,8 @@ def has_level_access(user, level):
     profile = get_student_profile(user)
     if not profile:
         return False
+    if profile.login_blocked:
+        return False
     return profile.has_level_access(level)
 
 

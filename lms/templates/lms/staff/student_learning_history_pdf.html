@@ -1,0 +1,64 @@
+{% load static %}
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<style>
+  @page { size: A4 landscape; margin: 1.5cm 1.2cm; }
+  @font-face {
+    font-family: "Sarabun";
+    src: url("{% static 'fonts/Sarabun-Regular.ttf' %}");
+  }
+  @font-face {
+    font-family: "Sarabun";
+    src: url("{% static 'fonts/Sarabun-Bold.ttf' %}");
+    font-weight: bold;
+  }
+  body { font-family: "Sarabun", "Helvetica", sans-serif; font-size: 10pt; color: #0f172a; }
+  h1 { font-size: 16pt; margin: 0 0 4px; }
+  .meta { font-size: 9pt; color: #475569; margin-bottom: 14px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: #0f172a; color: #fff; padding: 6px; text-align: left; }
+  td { padding: 5px 6px; border-bottom: 1px solid #e2e8f0; }
+  .success { color: #15803d; }
+  .not-success { color: #b45309; }
+</style>
+</head>
+<body>
+  <h1>ประวัติการเรียนทั้งหมด — {{ profile.full_name }}</h1>
+  <div class="meta">
+    รหัสนักเรียน: {{ profile.student_code }}<br>
+    สร้างรายงานเมื่อ: {{ generated_at|date:"d/m/Y H:i" }} น. · จำนวน {{ total_count }} รายการ
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>หลักสูตร</th>
+        <th>เลเวล</th>
+        <th>คาบ</th>
+        <th>หัวข้อคาบ</th>
+        <th>รูปแบบการเรียน</th>
+        <th>สถานะ</th>
+        <th>เวลาเริ่ม</th>
+        <th>เวลาสิ้นสุด</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ row.period.level.course.name }}</td>
+        <td>{{ row.period.level.code }}</td>
+        <td>{{ row.period.number }}</td>
+        <td>{{ row.period.title|default:"—" }}</td>
+        <td>{{ row.period.get_learning_format_display }}</td>
+        <td class="{% if row.status == 'success' %}success{% else %}not-success{% endif %}">{{ row.get_status_display }}</td>
+        <td>{{ row.start_datetime|date:"d/m/Y H:i" }}</td>
+        <td>{% if row.stop_datetime %}{{ row.stop_datetime|date:"d/m/Y H:i" }}{% else %}—{% endif %}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="8">ยังไม่มีประวัติการเข้าเรียน</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>

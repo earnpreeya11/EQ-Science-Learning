@@ -40,6 +40,11 @@ urlpatterns = [
     path("staff/", views.staff_dashboard, name="staff_dashboard"),
     path("staff/students/", views.staff_student_list, name="staff_student_list"),
     path("staff/students/<int:pk>/access/", views.student_access, name="student_access"),
+    path(
+        "staff/students/<int:pk>/learning-history.pdf",
+        views.student_learning_history_pdf,
+        name="student_learning_history_pdf",
+    ),
     path("staff/content/", views.staff_content, name="staff_content"),
     path("staff/content/<slug:slug>/<str:code>/", views.staff_level_periods, name="staff_level_periods"),
     path("staff/reports/3-1/", views.report_3_1, name="report_3_1"),
