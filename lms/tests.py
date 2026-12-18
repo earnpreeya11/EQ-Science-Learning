@@ -511,6 +511,65 @@ class AdminStudentManagementTests(TestCase):
 
 
 class CourseAdminOrganizationTests(TestCase):
+    def test_course_list_is_a_course_and_level_picker(self):
+        course = Course.objects.create(name="Picker course", slug="picker-course")
+        level = Level.objects.create(course=course, category=Level.Category.BASIC, code="L1.1")
+        admin_user = User.objects.create_superuser(
+            username="picker-admin",
+            password="test-password",
+            email="admin@example.test",
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(reverse("admin:lms_course_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "เลือกคอร์สเรียนและเลเวลเพื่อเปลี่ยนแปลง")
+        self.assertContains(response, 'name="course_id"')
+        self.assertContains(response, 'name="level_id"')
+        self.assertContains(response, "Picker course")
+        self.assertContains(response, "L1.1")
+        self.assertContains(response, "ค้นหา")
+        self.assertNotContains(response, "โปสเตอร์คอร์ส")
+        self.assertNotContains(response, "จำนวนเลเวล")
+
+        select_url = reverse("admin:lms_course_select")
+        course_response = self.client.get(select_url, {"course_id": course.pk})
+        self.assertRedirects(
+            course_response,
+            reverse("admin:lms_course_change", args=[course.pk]),
+        )
+        level_response = self.client.get(
+            select_url,
+            {"course_id": course.pk, "level_id": level.pk},
+        )
+        self.assertRedirects(
+            level_response,
+            reverse("admin:lms_level_change", args=[level.pk]),
+        )
+
+    def test_course_picker_rejects_level_from_another_course(self):
+        first_course = Course.objects.create(name="First picker course", slug="first-picker-course")
+        second_course = Course.objects.create(name="Second picker course", slug="second-picker-course")
+        level = Level.objects.create(
+            course=second_course,
+            category=Level.Category.BASIC,
+            code="L1.1",
+        )
+        admin_user = User.objects.create_superuser(
+            username="picker-security-admin",
+            password="test-password",
+            email="admin@example.test",
+        )
+        self.client.force_login(admin_user)
+
+        response = self.client.get(
+            reverse("admin:lms_course_select"),
+            {"course_id": first_course.pk, "level_id": level.pk},
+        )
+
+        self.assertEqual(response.status_code, 404)
+
     def test_course_and_period_sections_are_not_duplicated(self):
         course = Course.objects.create(name="Admin course", slug="admin-course")
         level = Level.objects.create(course=course, category=Level.Category.BASIC, code="L1.1")

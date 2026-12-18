@@ -13,6 +13,7 @@ from types import MethodType
 
 from django import forms
 from django.contrib import admin
+from django.contrib import messages
 from django.contrib.auth.admin import GroupAdmin as DjangoGroupAdmin
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.admin.widgets import FilteredSelectMultiple
@@ -20,7 +21,9 @@ from django.contrib.auth.models import Group, Permission, User
 from django.contrib.admin.views.main import ChangeList
 from django.core.paginator import Paginator
 from django.db.models import Case, IntegerField, Q, Value, When
-from django.urls import reverse
+from django.http import HttpResponseRedirect
+from django.shortcuts import get_object_or_404
+from django.urls import path, reverse
 from django.utils.html import format_html
 
 from .throttle import login_throttle
@@ -180,6 +183,7 @@ class LevelInline(admin.TabularInline):
 
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
+    change_list_template = "admin/lms/course/change_list.html"
     list_display = [
         "course_number",
         "poster_preview",
@@ -198,6 +202,50 @@ class CourseAdmin(admin.ModelAdmin):
         ("ข้อมูลสำหรับหน้าคอร์ส", {"fields": ("age_range", "schedule")}),
         ("การแสดงผล", {"fields": ("is_active",)}),
     )
+
+    def get_urls(self):
+        custom_urls = [
+            path(
+                "select/",
+                self.admin_site.admin_view(self.select_course_or_level),
+                name="lms_course_select",
+            ),
+        ]
+        return custom_urls + super().get_urls()
+
+    def changelist_view(self, request, extra_context=None):
+        context = {
+            **(extra_context or {}),
+            "picker_courses": Course.objects.order_by("course_number", "name"),
+            "picker_levels": Level.objects.select_related("course").order_by(
+                "course__course_number", "code"
+            ),
+        }
+        return super().changelist_view(request, extra_context=context)
+
+    def select_course_or_level(self, request):
+        course_id = request.GET.get("course_id")
+        level_id = request.GET.get("level_id")
+        if not course_id:
+            self.message_user(request, "กรุณาเลือกคอร์สเรียน", level=messages.ERROR)
+            return HttpResponseRedirect(reverse("admin:lms_course_changelist"))
+
+        course = get_object_or_404(Course, pk=course_id)
+        if not self.has_change_permission(request, course):
+            from django.core.exceptions import PermissionDenied
+
+            raise PermissionDenied
+
+        if level_id:
+            level = get_object_or_404(Level, pk=level_id, course=course)
+            level_admin = self.admin_site._registry[Level]
+            if not level_admin.has_change_permission(request, level):
+                from django.core.exceptions import PermissionDenied
+
+                raise PermissionDenied
+            return HttpResponseRedirect(reverse("admin:lms_level_change", args=[level.pk]))
+
+        return HttpResponseRedirect(reverse("admin:lms_course_change", args=[course.pk]))
 
     @admin.display(description="โปสเตอร์")
     def poster_preview(self, obj):

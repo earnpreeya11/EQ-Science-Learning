@@ -1,0 +1,55 @@
+{% extends "admin/change_list.html" %}
+{% load static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'lms/css/admin_course_picker.css' %}">
+{% endblock %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <script src="{% static 'lms/js/admin_course_picker.js' %}" defer></script>
+{% endblock %}
+
+{% block search %}{% endblock %}
+{% block filters %}{% endblock %}
+{% block pagination %}{% endblock %}
+
+{% block content %}
+  <div id="content-main">
+    {% if has_add_permission %}
+      <ul class="object-tools">
+        <li><a href="{% url 'admin:lms_course_add' %}" class="addlink">เพิ่มคอร์สเรียน</a></li>
+      </ul>
+    {% endif %}
+
+    <div class="course-picker">
+      <h2>เลือกคอร์สเรียนและเลเวลเพื่อเปลี่ยนแปลง</h2>
+      <form method="get" action="{% url 'admin:lms_course_select' %}" class="course-picker__form">
+        <button type="submit" class="course-picker__search">ค้นหา</button>
+
+        <label class="course-picker__field">
+          <span>คอร์สเรียน</span>
+          <select name="course_id" id="course-picker-course" required>
+            <option value="">เลือกคอร์สเรียน</option>
+            {% for course in picker_courses %}
+              <option value="{{ course.pk }}">{{ course.course_number }}. {{ course.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+
+        <label class="course-picker__field">
+          <span>เลเวล</span>
+          <select name="level_id" id="course-picker-level" disabled>
+            <option value="">เลือกเลเวล (ไม่บังคับ)</option>
+            {% for level in picker_levels %}
+              <option value="{{ level.pk }}" data-course-id="{{ level.course_id }}">
+                {{ level.course.course_number }}. {{ level.course.name }} — {{ level.code }}{% if level.name %} {{ level.name }}{% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        </label>
+      </form>
+    </div>
+  </div>
+{% endblock %}
