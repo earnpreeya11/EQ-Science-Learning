@@ -12,14 +12,9 @@
 
 .course-picker__form {
   display: grid;
-  grid-template-columns: minmax(170px, 1fr) auto minmax(180px, 1.4fr) minmax(180px, 1fr) auto;
+  grid-template-columns: minmax(180px, 1.4fr) minmax(180px, 1fr) auto;
   gap: 12px;
   align-items: end;
-}
-
-.course-picker__search-form,
-.course-picker__select-form {
-  display: contents;
 }
 
 .course-picker__field {
@@ -28,24 +23,10 @@
   font-weight: 600;
 }
 
-.course-picker__field select,
-.course-picker__field input {
+.course-picker__field select {
   box-sizing: border-box;
   width: 100%;
   min-height: 34px;
-}
-
-.course-picker__search {
-  min-height: 34px;
-  padding: 6px 18px;
-  color: #fff;
-  background: #777;
-  border: 0;
-  cursor: pointer;
-}
-
-.course-picker__search:hover {
-  background: #555;
 }
 
 .course-picker__confirm {

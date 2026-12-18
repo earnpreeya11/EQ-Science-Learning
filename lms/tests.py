@@ -525,35 +525,27 @@ class CourseAdminOrganizationTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "เลือกคอร์สเรียนและเลเวลเพื่อเปลี่ยนแปลง")
-        self.assertContains(response, 'type="search"')
-        self.assertContains(response, 'id="course-picker-search"')
-        self.assertContains(response, "พิมพ์ชื่อคอร์สหรือเลเวล")
-        self.assertContains(response, 'id="course-picker-search-form"')
-        self.assertContains(response, 'id="course-picker-select-form"')
+        self.assertContains(response, 'id="course-picker-form"')
+        self.assertNotContains(response, 'id="course-picker-search"')
+        self.assertNotContains(response, 'id="course-picker-search-form"')
+        self.assertNotContains(response, "พิมพ์ชื่อคอร์สหรือเลเวล")
         self.assertContains(response, "ยืนยัน")
         self.assertContains(response, 'name="course_id"')
         self.assertContains(response, 'name="level_id"')
         self.assertContains(response, "Picker course")
         self.assertContains(response, "L1.1")
-        self.assertContains(response, "ค้นหา")
         self.assertContains(response, "admin_course_picker.js")
         self.assertNotContains(response, "โปสเตอร์คอร์ส")
         self.assertNotContains(response, "จำนวนเลเวล")
 
         select_url = reverse("admin:lms_course_select")
         response_html = response.content.decode()
-        search_form_start = response_html.index('id="course-picker-search-form"')
-        search_form_end = response_html.index("</form>", search_form_start)
-        search_form_html = response_html[search_form_start:search_form_end]
-        self.assertNotIn(select_url, search_form_html)
-
-        selection_form_id = response_html.index('id="course-picker-select-form"')
-        selection_form_start = response_html.rfind("<form", 0, selection_form_id)
-        self.assertGreaterEqual(selection_form_start, 0)
-        selection_form_end = response_html.index("</form>", selection_form_start)
-        selection_form_html = response_html[selection_form_start:selection_form_end]
-        self.assertIn(select_url, selection_form_html)
-        self.assertIn(">ยืนยัน</button>", selection_form_html)
+        picker_form_id = response_html.index('id="course-picker-form"')
+        picker_form_start = response_html.rfind("<form", 0, picker_form_id)
+        picker_form_end = response_html.index("</form>", picker_form_id)
+        picker_form_html = response_html[picker_form_start:picker_form_end]
+        self.assertIn(select_url, picker_form_html)
+        self.assertIn(">ยืนยัน</button>", picker_form_html)
 
         course_response = self.client.get(select_url, {"course_id": course.pk})
         self.assertRedirects(
