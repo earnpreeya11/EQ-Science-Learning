@@ -15,6 +15,7 @@ from django import forms
 from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin as DjangoGroupAdmin
 from django.contrib.auth.admin import UserAdmin
+from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.contrib.auth.models import Group, Permission, User
 from django.contrib.admin.views.main import ChangeList
 from django.core.paginator import Paginator
@@ -79,6 +80,14 @@ class PermissionChoiceField(forms.ModelMultipleChoiceField):
         return f"{group_label} | {model_label} | {action_label}"
 
 
+class ThaiPermissionSelectMultiple(FilteredSelectMultiple):
+    class Media:
+        js = [
+            *FilteredSelectMultiple.Media.js,
+            "lms/js/admin_permission_labels.js",
+        ]
+
+
 class StaffGroupAdmin(DjangoGroupAdmin):
     fieldsets = (
         ("ข้อมูลกลุ่มผู้ใช้งาน", {"fields": ("name",)}),
@@ -120,6 +129,7 @@ class StaffGroupAdmin(DjangoGroupAdmin):
                 .order_by("_permission_model_order", "_permission_action_order", "codename")
             )
             kwargs["form_class"] = PermissionChoiceField
+            kwargs["widget"] = ThaiPermissionSelectMultiple("สิทธิ์", is_stacked=False)
             kwargs["label"] = "สิทธิ์ที่สมาชิกกลุ่มนี้ได้รับ"
             kwargs["help_text"] = "เลือกสิทธิ์ที่สมาชิกกลุ่มนี้ต้องใช้ในการทำงาน"
         return super().formfield_for_manytomany(db_field, request=request, **kwargs)

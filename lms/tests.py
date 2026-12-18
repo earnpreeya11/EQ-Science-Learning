@@ -439,6 +439,7 @@ class AdminStudentManagementTests(TestCase):
         )
         for english_action in ("Can add ", "Can change ", "Can delete ", "Can view "):
             self.assertNotContains(group_response, english_action)
+        self.assertContains(group_response, "lms/js/admin_permission_labels.js")
 
         group = Group.objects.create(name="กลุ่มทดสอบคำแปล")
         group.permissions.set(Permission.objects.all())
@@ -449,6 +450,16 @@ class AdminStudentManagementTests(TestCase):
         self.assertContains(change_response, permission_labels[3])
         for english_action in ("Can add ", "Can change ", "Can delete ", "Can view "):
             self.assertNotContains(change_response, english_action)
+        self.assertContains(change_response, "lms/js/admin_permission_labels.js")
+
+    def test_permission_selector_controls_have_thai_translations(self):
+        labels_script = Path(__file__).resolve().parents[1] / "static" / "lms" / "js" / "admin_permission_labels.js"
+        script = labels_script.read_text(encoding="utf-8")
+
+        for english_label in ("Remove all %s", "Choose all %s", "Available %s", "Filter"):
+            self.assertIn(f'"{english_label}"', script)
+        for thai_label in ("นำออกทั้งหมด", "เลือกทั้งหมด", "รายการทั้งหมด", "ค้นหา"):
+            self.assertIn(thai_label, script)
 
     def test_national_id_is_optional_and_validated_when_provided(self):
         prefix = "123456789012"
