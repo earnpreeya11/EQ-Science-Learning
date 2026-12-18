@@ -25,31 +25,46 @@
 
     <div class="course-picker">
       <h2>เลือกคอร์สเรียนและเลเวลเพื่อเปลี่ยนแปลง</h2>
-      <form method="get" action="{% url 'admin:lms_course_select' %}" class="course-picker__form">
-        <button type="submit" class="course-picker__search">ค้นหา</button>
+      <div class="course-picker__form">
+        <form id="course-picker-search-form" class="course-picker__search-form">
+          <label class="course-picker__field course-picker__field--search">
+            <span>ค้นหา</span>
+            <input
+              type="search"
+              id="course-picker-search"
+              placeholder="พิมพ์ชื่อคอร์สหรือเลเวล"
+              autocomplete="off"
+            >
+          </label>
+          <button type="submit" class="course-picker__search">ค้นหา</button>
+        </form>
 
-        <label class="course-picker__field">
-          <span>คอร์สเรียน</span>
-          <select name="course_id" id="course-picker-course" required>
-            <option value="">เลือกคอร์สเรียน</option>
-            {% for course in picker_courses %}
-              <option value="{{ course.pk }}">{{ course.course_number }}. {{ course.name }}</option>
-            {% endfor %}
-          </select>
-        </label>
+        <form method="get" action="{% url 'admin:lms_course_select' %}" id="course-picker-select-form" class="course-picker__select-form">
+          <label class="course-picker__field">
+            <span>คอร์สเรียน</span>
+            <select name="course_id" id="course-picker-course" required>
+              <option value="">เลือกคอร์สเรียน</option>
+              {% for course in picker_courses %}
+                <option value="{{ course.pk }}">{{ course.course_number }}. {{ course.name }}</option>
+              {% endfor %}
+            </select>
+          </label>
 
-        <label class="course-picker__field">
-          <span>เลเวล</span>
-          <select name="level_id" id="course-picker-level" disabled>
-            <option value="">เลือกเลเวล (ไม่บังคับ)</option>
-            {% for level in picker_levels %}
-              <option value="{{ level.pk }}" data-course-id="{{ level.course_id }}">
-                {{ level.course.course_number }}. {{ level.course.name }} — {{ level.code }}{% if level.name %} {{ level.name }}{% endif %}
-              </option>
-            {% endfor %}
-          </select>
-        </label>
-      </form>
+          <label class="course-picker__field">
+            <span>เลเวล</span>
+            <select name="level_id" id="course-picker-level" disabled>
+              <option value="">เลือกเลเวล (ไม่บังคับ)</option>
+              {% for level in picker_levels %}
+                <option value="{{ level.pk }}" data-course-id="{{ level.course_id }}">
+                  {{ level.course.course_number }}. {{ level.course.name }} — {{ level.code }}{% if level.name %} {{ level.name }}{% endif %}
+                </option>
+              {% endfor %}
+            </select>
+          </label>
+
+          <button type="submit" class="course-picker__confirm">ยืนยัน</button>
+        </form>
+      </div>
     </div>
   </div>
 {% endblock %}
