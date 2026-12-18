@@ -348,6 +348,39 @@ class AdminStudentManagementTests(TestCase):
         self.assertContains(response, "List course: Hold")
         self.assertContains(response, reverse("admin:auth_user_change", args=[student.pk]))
 
+    def test_user_change_page_translates_user_permissions(self):
+        user = User.objects.create_user(username="permission-target", password="test-password")
+
+        response = self.client.get(reverse("admin:auth_user_change", args=[user.pk]))
+
+        self.assertEqual(response.status_code, 200)
+        permission_labels = [
+            "1. ระบบและการจัดการสิทธิ์ | บันทึกการทำงาน | เพิ่ม",
+            "1. ระบบและการจัดการสิทธิ์ | ผู้ใช้ | แก้ไข",
+            "1. ระบบและการจัดการสิทธิ์ | ประเภทเนื้อหา | ดู",
+            "2. ระบบคอร์สเรียนและนักเรียน | คอร์สเรียน | เพิ่ม",
+            "2. ระบบคอร์สเรียนและนักเรียน | ข้อมูลนักเรียน | ดู",
+        ]
+        for label in permission_labels:
+            self.assertContains(response, label)
+        for english_label in ("Can add log entry", "Can change user", "Content Types"):
+            self.assertNotContains(response, english_label)
+        self.assertContains(response, "lms/js/admin_permission_labels.js")
+
+        permission_field = response.context["adminform"].form.fields["user_permissions"]
+        self.assertEqual(permission_field.label, "สิทธิ์ของผู้ใช้")
+        self.assertFalse(
+            permission_field.queryset.filter(
+                content_type__app_label="auth",
+                content_type__model="permission",
+                codename="change_permission",
+            ).exists()
+        )
+        self.assertEqual(
+            response.context["adminform"].form.fields["groups"].label,
+            "กลุ่มผู้ใช้",
+        )
+
     def test_student_creation_form_includes_national_id(self):
         response = self.client.get(reverse("admin:auth_user_add"))
 

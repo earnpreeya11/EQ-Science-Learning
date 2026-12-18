@@ -77,14 +77,9 @@ class ThaiPermissionSelectMultiple(FilteredSelectMultiple):
         ]
 
 
-class StaffGroupAdmin(GroupAdmin):
-    fieldsets = (
-        ("ข้อมูลกลุ่มผู้ใช้งาน", {"fields": ("name",)}),
-        ("กำหนดสิทธิ์การใช้งาน", {"fields": ("permissions",)}),
-    )
-
+class PermissionAssignmentAdminMixin:
     def formfield_for_manytomany(self, db_field, request=None, **kwargs):
-        if db_field.name == "permissions":
+        if db_field.name in ("permissions", "user_permissions"):
             model_order = Case(
                 *[
                     When(
@@ -117,9 +112,23 @@ class StaffGroupAdmin(GroupAdmin):
             )
             kwargs["form_class"] = PermissionChoiceField
             kwargs["widget"] = ThaiPermissionSelectMultiple("สิทธิ์", is_stacked=False)
-            kwargs["label"] = "สิทธิ์ที่สมาชิกกลุ่มนี้ได้รับ"
-            kwargs["help_text"] = "เลือกสิทธิ์ที่สมาชิกกลุ่มนี้ต้องใช้ในการทำงาน"
+            if db_field.name == "permissions":
+                kwargs["label"] = "สิทธิ์ของกลุ่มผู้ใช้"
+                kwargs["help_text"] = "เลือกสิทธิ์ที่สมาชิกกลุ่มนี้ต้องใช้"
+            else:
+                kwargs["label"] = "สิทธิ์ของผู้ใช้"
+                kwargs["help_text"] = "เลือกสิทธิ์ที่ผู้ใช้นี้ได้รับ"
+        elif db_field.name == "groups":
+            kwargs["widget"] = ThaiPermissionSelectMultiple("กลุ่มผู้ใช้", is_stacked=False)
+            kwargs["label"] = "กลุ่มผู้ใช้"
         return super().formfield_for_manytomany(db_field, request=request, **kwargs)
+
+
+class StaffGroupAdmin(PermissionAssignmentAdminMixin, GroupAdmin):
+    fieldsets = (
+        ("ข้อมูลกลุ่มผู้ใช้งาน", {"fields": ("name",)}),
+        ("กำหนดสิทธิ์การใช้งาน", {"fields": ("permissions",)}),
+    )
 
 
 admin.site.unregister(Group)
@@ -219,7 +228,7 @@ class StudentProfileInline(admin.StackedInline):
     fields = ["student_code", "phone", "parent_name", "parent_phone", "birth_date", "photo", "note"]
 
 
-class CustomUserAdmin(UserAdmin):
+class CustomUserAdmin(PermissionAssignmentAdminMixin, UserAdmin):
     inlines = [StudentProfileInline]
     list_display = [
         "username",

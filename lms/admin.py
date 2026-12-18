@@ -88,16 +88,9 @@ class ThaiPermissionSelectMultiple(FilteredSelectMultiple):
         ]
 
 
-class StaffGroupAdmin(DjangoGroupAdmin):
-    fieldsets = (
-        ("ข้อมูลกลุ่มผู้ใช้งาน", {"fields": ("name",)}),
-        ("กำหนดสิทธิ์การใช้งาน", {"fields": ("permissions",)}),
-    )
-    list_display = ["name", "permission_count"]
-    search_fields = ["name"]
-
+class PermissionAssignmentAdminMixin:
     def formfield_for_manytomany(self, db_field, request=None, **kwargs):
-        if db_field.name == "permissions":
+        if db_field.name in ("permissions", "user_permissions"):
             model_order = Case(
                 *[
                     When(
@@ -130,9 +123,25 @@ class StaffGroupAdmin(DjangoGroupAdmin):
             )
             kwargs["form_class"] = PermissionChoiceField
             kwargs["widget"] = ThaiPermissionSelectMultiple("สิทธิ์", is_stacked=False)
-            kwargs["label"] = "สิทธิ์ที่สมาชิกกลุ่มนี้ได้รับ"
-            kwargs["help_text"] = "เลือกสิทธิ์ที่สมาชิกกลุ่มนี้ต้องใช้ในการทำงาน"
+            if db_field.name == "permissions":
+                kwargs["label"] = "สิทธิ์ของกลุ่มผู้ใช้"
+                kwargs["help_text"] = "เลือกสิทธิ์ที่สมาชิกกลุ่มนี้ต้องใช้"
+            else:
+                kwargs["label"] = "สิทธิ์ของผู้ใช้"
+                kwargs["help_text"] = "เลือกสิทธิ์ที่ผู้ใช้นี้ได้รับ"
+        elif db_field.name == "groups":
+            kwargs["widget"] = ThaiPermissionSelectMultiple("กลุ่มผู้ใช้", is_stacked=False)
+            kwargs["label"] = "กลุ่มผู้ใช้"
         return super().formfield_for_manytomany(db_field, request=request, **kwargs)
+
+
+class StaffGroupAdmin(PermissionAssignmentAdminMixin, DjangoGroupAdmin):
+    fieldsets = (
+        ("ข้อมูลกลุ่มผู้ใช้งาน", {"fields": ("name",)}),
+        ("กำหนดสิทธิ์การใช้งาน", {"fields": ("permissions",)}),
+    )
+    list_display = ["name", "permission_count"]
+    search_fields = ["name"]
 
     @admin.display(description="จำนวนสิทธิ์")
     def permission_count(self, group):
@@ -249,7 +258,7 @@ class StudentProfileInline(admin.StackedInline):
     ]
 
 
-class CustomUserAdmin(UserAdmin):
+class CustomUserAdmin(PermissionAssignmentAdminMixin, UserAdmin):
     change_password_form = EnabledPasswordAdminChangeForm
     change_list_template = "admin/auth/user/change_list.html"
     inlines = [StudentProfileInline]
