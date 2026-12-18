@@ -20,6 +20,7 @@ from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.contrib.auth.models import Group, Permission, User
 from django.contrib.admin.views.main import ChangeList
 from django.core.paginator import Paginator
+from django.core.exceptions import PermissionDenied
 from django.db.models import Case, IntegerField, Q, Value, When
 from django.http import HttpResponseRedirect
 from django.shortcuts import get_object_or_404
@@ -232,16 +233,12 @@ class CourseAdmin(admin.ModelAdmin):
 
         course = get_object_or_404(Course, pk=course_id)
         if not self.has_change_permission(request, course):
-            from django.core.exceptions import PermissionDenied
-
             raise PermissionDenied
 
         if level_id:
             level = get_object_or_404(Level, pk=level_id, course=course)
             level_admin = self.admin_site._registry[Level]
             if not level_admin.has_change_permission(request, level):
-                from django.core.exceptions import PermissionDenied
-
                 raise PermissionDenied
             return HttpResponseRedirect(reverse("admin:lms_level_change", args=[level.pk]))
 
