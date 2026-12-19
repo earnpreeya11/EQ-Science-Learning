@@ -10,6 +10,8 @@ admin.py — ระบบหลังบ้านแอดมิน (Full Contro
     - LearningSession                : ตรวจสอบประวัติการเข้าเรียน (ระบบสร้างให้อัตโนมัติ)
 """
 from datetime import datetime
+from datetime import timedelta
+import json
 from types import MethodType
 
 from django import forms
