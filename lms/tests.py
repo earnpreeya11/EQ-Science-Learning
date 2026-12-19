@@ -741,7 +741,7 @@ class AttendanceAdminTests(TestCase):
         response = self.client.get(
             feed_url,
             {
-                "q": "Nattaporn",
+                "q": "Nattaporn Jaidee",
                 "status": "completed",
                 "date_from": today,
                 "date_to": today,

@@ -701,14 +701,14 @@ class LearningSessionAdmin(admin.ModelAdmin):
 
         if include_search:
             query = filters.get("q", "").strip()
-            if query:
+            for term in query.split():
                 queryset = queryset.filter(
-                    Q(student__student_code__icontains=query)
-                    | Q(student__user__username__icontains=query)
-                    | Q(student__user__first_name__icontains=query)
-                    | Q(student__user__last_name__icontains=query)
-                    | Q(period__level__code__icontains=query)
-                    | Q(period__level__course__name__icontains=query)
+                    Q(student__student_code__icontains=term)
+                    | Q(student__user__username__icontains=term)
+                    | Q(student__user__first_name__icontains=term)
+                    | Q(student__user__last_name__icontains=term)
+                    | Q(period__level__code__icontains=term)
+                    | Q(period__level__course__name__icontains=term)
                 )
         return queryset
 
