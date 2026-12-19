@@ -22,12 +22,14 @@ from django.contrib.auth.models import Group, Permission, User
 from django.contrib.admin.views.main import ChangeList
 from django.core.paginator import Paginator
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.db.models import Case, IntegerField, Q, Value, When
 from django.http import HttpResponseNotAllowed, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import path, reverse
 from django.utils.html import format_html
 from django.utils import timezone
+from django.utils.dateparse import parse_date
 
 from .throttle import login_throttle
 
@@ -547,37 +549,258 @@ class StudentProfileAdmin(admin.ModelAdmin):
 
 @admin.register(CourseLevelAccess)
 class CourseLevelAccessAdmin(admin.ModelAdmin):
-    list_display = ["student", "level", "access_status_display", "unlocked_at", "unlocked_by"]
-    list_filter = ["unlocked", "level__course", "level__category"]
-    search_fields = ["student__student_code", "student__user__username", "level__code"]
+    change_list_template = "admin/lms/lms/courselevelaccess/change_list.html"
+    list_display = [
+        "student",
+        "level",
+        "start_date",
+        "due_date",
+        "access_status_display",
+        "access_actions_display",
+    ]
+    list_filter = []
+    search_fields = [
+        "student__student_code",
+        "student__user__username",
+        "student__user__first_name",
+        "student__user__last_name",
+        "level__code",
+        "level__course__name",
+    ]
     autocomplete_fields = ["student", "level"]
-    actions = ["unlock_selected", "lock_selected"]
     list_per_page = 50
     fieldsets = (
-        ("นักเรียนและเลเวล", {"fields": ("student", "level")}),
-        ("สถานะสิทธิ์การเรียน", {"fields": ("unlocked", "unlocked_at", "unlocked_by")}),
+        ("นักเรียนและเลเวล", {"fields": ("student", "level", "start_date", "due_date")}),
+        ("สถานะสิทธิ์การเรียน", {"fields": ("unlocked", "paused", "paused_reason", "unlocked_at", "unlocked_by")}),
     )
     readonly_fields = ["unlocked_at", "unlocked_by"]
+    actions = None
+
+    def get_urls(self):
+        custom_urls = [
+            path(
+                "<int:object_id>/access/<str:action>/",
+                self.admin_site.admin_view(self.access_action),
+                name="lms_courselevelaccess_action",
+            ),
+            path(
+                "summary/",
+                self.admin_site.admin_view(self.access_summary),
+                name="lms_courselevelaccess_summary",
+            ),
+        ]
+        return custom_urls + super().get_urls()
+
+    def get_changelist(self, request, **kwargs):
+        return CourseLevelAccessChangeList
+
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request).select_related(
+            "student__user",
+            "level__course",
+        )
+        course_id = request.GET.get("course_id", "")
+        status = request.GET.get("status", "")
+        if course_id.isdecimal():
+            queryset = queryset.filter(level__course_id=course_id)
+        if status in {choice for choice, _ in CourseLevelAccess.Status.choices}:
+            today = timezone.localdate()
+            soon = today + timedelta(days=7)
+            if status == CourseLevelAccess.Status.PAUSED:
+                queryset = queryset.filter(Q(paused=True) | Q(unlocked=False))
+            elif status == CourseLevelAccess.Status.COMPLETED:
+                queryset = queryset.filter(
+                    unlocked=True,
+                    paused=False,
+                    due_date__lt=today,
+                )
+            elif status == CourseLevelAccess.Status.DUE_SOON:
+                queryset = queryset.filter(
+                    unlocked=True,
+                    paused=False,
+                    due_date__gte=today,
+                    due_date__lte=soon,
+                )
+            else:
+                queryset = queryset.filter(
+                    unlocked=True,
+                    paused=False,
+                ).filter(Q(due_date__isnull=True) | Q(due_date__gt=soon))
+        return queryset
+
+    def changelist_view(self, request, extra_context=None):
+        response = super().changelist_view(request, extra_context=extra_context)
+        if hasattr(response, "context_data") and response.context_data.get("cl"):
+            changelist = response.context_data["cl"]
+            response.context_data["access_rows"] = [
+                self._serialize_access(access) for access in changelist.result_list
+            ]
+            response.context_data["access_summary"] = self._get_access_summary()
+            response.context_data["access_courses"] = Course.objects.order_by("course_number", "name")
+            response.context_data["access_filters"] = {
+                "query": request.GET.get("q", ""),
+                "course_id": request.GET.get("course_id", ""),
+                "status": request.GET.get("status", ""),
+            }
+            response.context_data["access_summary_url"] = reverse(
+                "admin:lms_courselevelaccess_summary"
+            )
+        return response
+
+    def _get_access_summary(self):
+        today = timezone.localdate()
+        soon = today + timedelta(days=7)
+        queryset = CourseLevelAccess.objects.all()
+        return {
+            "active": queryset.filter(unlocked=True, paused=False).filter(
+                Q(due_date__isnull=True) | Q(due_date__gt=soon)
+            ).count(),
+            "due_soon": queryset.filter(
+                unlocked=True,
+                paused=False,
+                due_date__gte=today,
+                due_date__lte=soon,
+            ).count(),
+            "completed_or_paused": queryset.filter(
+                Q(paused=True) | Q(unlocked=False) | Q(
+                    unlocked=True,
+                    paused=False,
+                    due_date__lt=today,
+                )
+            ).count(),
+        }
+
+    def _serialize_access(self, access):
+        today = timezone.localdate()
+        days_remaining = (access.due_date - today).days if access.due_date else None
+        status = access.status
+        return {
+            "id": access.pk,
+            "student_id": access.student_id,
+            "student_name": access.student.full_name,
+            "student_code": access.student.student_code,
+            "initials": "".join(
+                part[0] for part in access.student.full_name.split()[:2] if part
+            ),
+            "course_id": access.level.course_id,
+            "course_name": access.level.course.name,
+            "level": access.level.code,
+            "start_date": access.start_date.isoformat() if access.start_date else "",
+            "start_date_display": access.start_date.strftime("%d %b %Y") if access.start_date else "—",
+            "due_date": access.due_date.isoformat() if access.due_date else "",
+            "due_date_display": access.due_date.strftime("%d %b %Y") if access.due_date else "ไม่กำหนด",
+            "days_remaining": days_remaining,
+            "status": status,
+            "status_label": CourseLevelAccess.Status(status).label,
+            "paused_reason": access.paused_reason,
+            "change_url": reverse("admin:lms_courselevelaccess_change", args=[access.pk]),
+            "action_url": reverse(
+                "admin:lms_courselevelaccess_action",
+                args=[access.pk, "action"],
+            ).replace("/action/", "/"),
+        }
+
+    def access_summary(self, request):
+        if request.method != "GET":
+            return HttpResponseNotAllowed(["GET"])
+        if not self.has_view_or_change_permission(request):
+            raise PermissionDenied
+        return JsonResponse(self._get_access_summary())
+
+    def access_action(self, request, object_id, action):
+        if request.method != "PATCH":
+            return HttpResponseNotAllowed(["PATCH"])
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        try:
+            payload = json.loads(request.body or b"{}")
+        except json.JSONDecodeError:
+            return JsonResponse({"error": "ข้อมูลที่ส่งมาไม่ถูกต้อง"}, status=400)
+
+        with transaction.atomic():
+            access = get_object_or_404(
+                CourseLevelAccess.objects.select_for_update().select_related(
+                    "student__user",
+                    "level__course",
+                ),
+                pk=object_id,
+            )
+            if action == "extend":
+                due_date = parse_date(str(payload.get("due_date", "")))
+                if not due_date or due_date <= timezone.localdate():
+                    return JsonResponse(
+                        {"error": "วันครบกำหนดใหม่ต้องอยู่หลังวันนี้"},
+                        status=400,
+                    )
+                if access.start_date and due_date < access.start_date:
+                    return JsonResponse(
+                        {"error": "วันครบกำหนดต้องไม่ก่อนวันที่เริ่มสิทธิ์"},
+                        status=400,
+                    )
+                access.due_date = due_date
+                access.paused = False
+                access.paused_reason = ""
+                access.unlocked = True
+                access.unlocked_at = timezone.now()
+                access.unlocked_by = request.user
+                access.save(
+                    update_fields=[
+                        "due_date",
+                        "paused",
+                        "paused_reason",
+                        "unlocked",
+                        "unlocked_at",
+                        "unlocked_by",
+                    ]
+                )
+                message = "ต่อเวลาเรียนเรียบร้อยแล้ว"
+            elif action == "pause":
+                reason = str(payload.get("reason", "")).strip()
+                if not reason:
+                    return JsonResponse({"error": "กรุณาระบุเหตุผลที่พักการเรียน"}, status=400)
+                access.pause(reason)
+                message = "พักการเรียนเรียบร้อยแล้ว"
+            elif action == "resume":
+                if not access.paused and access.unlocked:
+                    return JsonResponse({"error": "สิทธิ์นี้ไม่ได้พักการเรียนอยู่"}, status=400)
+                access.unlock(by_user=request.user)
+                message = "เปิดเรียนต่อเรียบร้อยแล้ว"
+            else:
+                return JsonResponse({"error": "ไม่พบรายการที่ต้องการ"}, status=404)
+
+        return JsonResponse(
+            {
+                "message": message,
+                "access": self._serialize_access(access),
+                "summary": self._get_access_summary(),
+            }
+        )
 
     @admin.display(description="สถานะสิทธิ์การเรียน")
     def access_status_display(self, obj):
-        return "ปลดล็อกแล้ว" if obj.unlocked else "ยังไม่ปลดล็อก"
+        return obj.get_status_display()
 
-    @admin.action(description="✅ ปลดล็อกเลเวลที่เลือก")
-    def unlock_selected(self, request, queryset):
-        count = 0
-        for access in queryset:
-            access.unlock(by_user=request.user)
-            count += 1
-        self.message_user(request, f"ปลดล็อกแล้ว {count} รายการ")
+    @admin.display(description="จัดการ")
+    def access_actions_display(self, obj):
+        return obj.get_status_display()
 
-    @admin.action(description="🔒 ล็อกเลเวลที่เลือก (ยกเลิกสิทธิ์)")
-    def lock_selected(self, request, queryset):
-        count = 0
-        for access in queryset:
-            access.lock()
-            count += 1
-        self.message_user(request, f"ล็อกแล้ว {count} รายการ")
+    def save_model(self, request, obj, form, change):
+        if not change:
+            obj.unlocked = True
+            obj.paused = False
+            obj.unlocked_at = timezone.now()
+            obj.unlocked_by = request.user
+        super().save_model(request, obj, form, change)
+
+
+class CourseLevelAccessChangeList(ChangeList):
+    FILTER_PARAMS = {"course_id", "status"}
+
+    def get_filters_params(self, params=None):
+        filter_params = super().get_filters_params(params)
+        for key in self.FILTER_PARAMS:
+            filter_params.pop(key, None)
+        return filter_params
 
 
 # =========================================================================

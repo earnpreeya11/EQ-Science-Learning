@@ -199,7 +199,14 @@ class StudentProfile(models.Model):
 
     def has_level_access(self, level):
         """เช็คว่านักเรียนคนนี้ถูกปลดล็อกให้เข้าเลเวลนี้หรือยัง"""
-        return self.level_access.filter(level=level, unlocked=True).exists()
+        return any(
+            access.is_available
+            for access in self.level_access.filter(level=level).only(
+                "unlocked",
+                "paused",
+                "due_date",
+            )
+        )
 
     def enrollment_for(self, course):
         return self.enrollments.filter(course=course).first()
@@ -275,15 +282,25 @@ class Enrollment(models.Model):
 class CourseLevelAccess(models.Model):
     """สิทธิ์การเข้าถึงเลเวลของนักเรียน — ควบคุมไม่ให้นักเรียนข้ามไปดูเลเวลที่ยังไม่ได้รับสิทธิ์"""
 
+    class Status(models.TextChoices):
+        ACTIVE = "active", "ใช้งานได้"
+        DUE_SOON = "due_soon", "ใกล้ครบกำหนด"
+        COMPLETED = "completed", "ครบกำหนดแล้ว"
+        PAUSED = "paused", "พักการเรียน"
+
     student = models.ForeignKey(
         StudentProfile, verbose_name="นักเรียน", on_delete=models.CASCADE, related_name="level_access"
     )
     level = models.ForeignKey(Level, verbose_name="เลเวล", on_delete=models.CASCADE, related_name="student_access")
+    start_date = models.DateField("วันที่เริ่มสิทธิ์", default=timezone.localdate)
+    due_date = models.DateField("วันครบกำหนด", null=True, blank=True)
     unlocked = models.BooleanField(
         "ปลดล็อก",
         default=False,
         help_text="เมื่อติ๊กเลือก นักเรียนคนนี้จะเข้าเรียนในเลเวลนี้ได้",
     )
+    paused = models.BooleanField("พักการเรียน", default=False)
+    paused_reason = models.TextField("เหตุผลที่พักการเรียน", blank=True)
     unlocked_at = models.DateTimeField("ปลดล็อกเมื่อ", null=True, blank=True)
     unlocked_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -301,20 +318,61 @@ class CourseLevelAccess(models.Model):
         ordering = ["student", "level"]
 
     def __str__(self):
-        status = "ปลดล็อกแล้ว" if self.unlocked else "ยังไม่ปลดล็อก"
-        return f"{self.student.student_code} — {self.level} ({status})"
+        return f"{self.student.student_code} — {self.level} ({self.get_status_display()})"
+
+    @property
+    def status(self):
+        if self.paused or not self.unlocked:
+            return self.Status.PAUSED
+        if self.due_date is None:
+            return self.Status.ACTIVE
+        days_remaining = (self.due_date - timezone.localdate()).days
+        if days_remaining < 0:
+            return self.Status.COMPLETED
+        if days_remaining <= 7:
+            return self.Status.DUE_SOON
+        return self.Status.ACTIVE
+
+    def get_status_display(self):
+        return self.Status(self.status).label
+
+    @property
+    def is_available(self):
+        return self.unlocked and not self.paused and self.status in {
+            self.Status.ACTIVE,
+            self.Status.DUE_SOON,
+        }
 
     def unlock(self, by_user=None):
         self.unlocked = True
+        self.paused = False
+        self.paused_reason = ""
         self.unlocked_at = timezone.now()
         self.unlocked_by = by_user
-        self.save(update_fields=["unlocked", "unlocked_at", "unlocked_by"])
+        self.save(update_fields=["unlocked", "paused", "paused_reason", "unlocked_at", "unlocked_by"])
 
     def lock(self):
         self.unlocked = False
+        self.paused = True
         self.unlocked_at = None
         self.unlocked_by = None
-        self.save(update_fields=["unlocked", "unlocked_at", "unlocked_by"])
+        self.save(update_fields=["unlocked", "paused", "unlocked_at", "unlocked_by"])
+
+    def pause(self, reason):
+        self.unlocked = False
+        self.paused = True
+        self.paused_reason = reason.strip()
+        self.unlocked_at = None
+        self.unlocked_by = None
+        self.save(
+            update_fields=[
+                "unlocked",
+                "paused",
+                "paused_reason",
+                "unlocked_at",
+                "unlocked_by",
+            ]
+        )
 
 
 class LearningSession(models.Model):
