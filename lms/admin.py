@@ -10,6 +10,7 @@ admin.py — ระบบหลังบ้านแอดมิน (Full Contro
     - LearningSession                : ตรวจสอบประวัติการเข้าเรียน (ระบบสร้างให้อัตโนมัติ)
 """
 from types import MethodType
+from datetime import datetime
 
 from django import forms
 from django.contrib import admin
@@ -22,10 +23,11 @@ from django.contrib.admin.views.main import ChangeList
 from django.core.paginator import Paginator
 from django.core.exceptions import PermissionDenied
 from django.db.models import Case, IntegerField, Q, Value, When
-from django.http import HttpResponseRedirect
+from django.http import HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import path, reverse
 from django.utils.html import format_html
+from django.utils import timezone
 
 from .throttle import login_throttle
 
@@ -584,22 +586,238 @@ class CourseLevelAccessAdmin(admin.ModelAdmin):
 
 @admin.register(LearningSession)
 class LearningSessionAdmin(admin.ModelAdmin):
+    change_list_template = "admin/lms/learningsession/change_list.html"
     list_display = [
-        "student",
-        "period",
-        "status",
-        "start_datetime",
-        "stop_datetime",
+        "student_code_display",
+        "student_name_display",
+        "course_level_display",
+        "period_number_display",
+        "start_time_display",
+        "stop_time_display",
+        "duration_display",
+        "attendance_status_display",
     ]
-    list_filter = ["status", "period__level__course", "period__level__category"]
-    search_fields = ["student__student_code", "student__user__username", "period__level__code"]
-    date_hierarchy = "start_datetime"
+    list_filter = []
+    search_fields = [
+        "student__student_code",
+        "student__user__username",
+        "student__user__first_name",
+        "student__user__last_name",
+        "period__level__code",
+        "period__level__course__name",
+    ]
     autocomplete_fields = ["student", "period"]
     list_per_page = 50
+    actions = None
+
+    def get_changelist(self, request, **kwargs):
+        return AttendanceChangeList
+
+    def get_urls(self):
+        custom_urls = [
+            path(
+                "attendance-feed/",
+                self.admin_site.admin_view(self.attendance_feed),
+                name="lms_learningsession_feed",
+            ),
+        ]
+        return custom_urls + super().get_urls()
+
+    def changelist_view(self, request, extra_context=None):
+        self._set_attendance_filters(request)
+        response = super().changelist_view(request, extra_context=extra_context)
+        if hasattr(response, "context_data") and response.context_data.get("cl"):
+            changelist = response.context_data["cl"]
+            response.context_data["attendance_rows"] = [
+                self._serialize_attendance(session) for session in changelist.result_list
+            ]
+            response.context_data["attendance_total"] = changelist.result_count
+            response.context_data["attendance_feed_url"] = reverse(
+                "admin:lms_learningsession_feed"
+            )
+            response.context_data["attendance_filters"] = self._attendance_filter_context(request)
+        return response
+
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request).select_related(
+            "student__user",
+            "period__level__course",
+        )
+        return self._filter_attendance_queryset(queryset, request, include_search=False)
+
+    def _set_attendance_filters(self, request):
+        filters = request.GET.copy()
+        if "date_from" not in filters and "date_to" not in filters:
+            today = timezone.localdate().isoformat()
+            filters["date_from"] = today
+            filters["date_to"] = today
+        request._attendance_filters = filters
+
+    def _attendance_filter_context(self, request):
+        filters = request._attendance_filters
+        return {
+            "query": filters.get("q", ""),
+            "status": filters.get("status", "all"),
+            "date_from": filters.get("date_from", ""),
+            "date_to": filters.get("date_to", ""),
+            "error": getattr(request, "_attendance_filter_error", ""),
+        }
+
+    def _filter_attendance_queryset(self, queryset, request, include_search):
+        filters = getattr(request, "_attendance_filters", request.GET)
+        status = filters.get("status", "all")
+        if status == "in_progress":
+            queryset = queryset.filter(
+                status=LearningSession.Status.NOT_SUCCESS,
+                stop_datetime__isnull=True,
+            )
+        elif status == "completed":
+            queryset = queryset.filter(status=LearningSession.Status.SUCCESS)
+        elif status == "interrupted":
+            queryset = queryset.filter(
+                status=LearningSession.Status.NOT_SUCCESS,
+                stop_datetime__isnull=False,
+            )
+        elif status != "all":
+            request._attendance_filter_error = "ตัวกรองสถานะไม่ถูกต้อง"
+            return queryset.none()
+
+        for field, lookup in (("date_from", "start_datetime__date__gte"), ("date_to", "start_datetime__date__lte")):
+            value = filters.get(field, "")
+            if not value:
+                continue
+            try:
+                parsed_date = datetime.strptime(value, "%Y-%m-%d").date()
+            except ValueError:
+                request._attendance_filter_error = "กรุณาระบุวันที่ในรูปแบบที่ถูกต้อง"
+                return queryset.none()
+            queryset = queryset.filter(**{lookup: parsed_date})
+
+        date_from = filters.get("date_from", "")
+        date_to = filters.get("date_to", "")
+        if date_from and date_to and date_from > date_to:
+            request._attendance_filter_error = "วันที่เริ่มต้นต้องไม่อยู่หลังวันที่สิ้นสุด"
+            return queryset.none()
+
+        if include_search:
+            query = filters.get("q", "").strip()
+            if query:
+                queryset = queryset.filter(
+                    Q(student__student_code__icontains=query)
+                    | Q(student__user__username__icontains=query)
+                    | Q(student__user__first_name__icontains=query)
+                    | Q(student__user__last_name__icontains=query)
+                    | Q(period__level__code__icontains=query)
+                    | Q(period__level__course__name__icontains=query)
+                )
+        return queryset
+
+    def attendance_feed(self, request):
+        if not self.has_view_or_change_permission(request):
+            raise PermissionDenied
+        self._set_attendance_filters(request)
+        queryset = self._filter_attendance_queryset(
+            LearningSession.objects.select_related("student__user", "period__level__course"),
+            request,
+            include_search=True,
+        ).order_by("-start_datetime", "-pk")
+        rows = [self._serialize_attendance(session) for session in queryset[: self.list_per_page]]
+        return JsonResponse(
+            {
+                "rows": rows,
+                "total": queryset.count(),
+                "error": getattr(request, "_attendance_filter_error", ""),
+            }
+        )
+
+    def _serialize_attendance(self, session):
+        start = timezone.localtime(session.start_datetime)
+        stop = timezone.localtime(session.stop_datetime) if session.stop_datetime else None
+        if session.status == LearningSession.Status.SUCCESS:
+            status = "completed"
+            status_label = "เรียนจบแล้ว"
+        elif stop is None:
+            status = "in_progress"
+            status_label = "กำลังเรียน"
+        else:
+            status = "interrupted"
+            status_label = "หยุดก่อนจบ"
+
+        elapsed_until = stop or timezone.localtime(timezone.now())
+        elapsed_minutes = max(0, int((elapsed_until - start).total_seconds() // 60))
+        hours, minutes = divmod(elapsed_minutes, 60)
+        duration = f"{hours} ชม. {minutes:02d} น." if hours else f"{minutes} น."
+        return {
+            "id": session.pk,
+            "student_code": session.student.student_code,
+            "student_name": session.student.full_name,
+            "course_name": session.period.level.course.name,
+            "level_name": session.period.level.code,
+            "period_number": session.period.number,
+            "start_time": start.strftime("%H:%M"),
+            "stop_time": stop.strftime("%H:%M") if stop else "",
+            "start_iso": start.isoformat(),
+            "duration": duration,
+            "status": status,
+            "status_label": status_label,
+        }
+
+    @admin.display(description="เลขประจำตัว")
+    def student_code_display(self, obj):
+        return obj.student.student_code
+
+    @admin.display(description="ชื่อนักเรียน")
+    def student_name_display(self, obj):
+        return obj.student.full_name
+
+    @admin.display(description="คอร์สเรียน / เลเวล")
+    def course_level_display(self, obj):
+        return format_html(
+            "{}<br><span>{}</span>",
+            obj.period.level.course.name,
+            obj.period.level.code,
+        )
+
+    @admin.display(description="คาบที่")
+    def period_number_display(self, obj):
+        return f"คาบ {obj.period.number}"
+
+    @admin.display(description="เวลาเริ่ม")
+    def start_time_display(self, obj):
+        return timezone.localtime(obj.start_datetime).strftime("%H:%M")
+
+    @admin.display(description="เวลาเสร็จสิ้น")
+    def stop_time_display(self, obj):
+        if obj.stop_datetime is None:
+            return "—"
+        return timezone.localtime(obj.stop_datetime).strftime("%H:%M")
+
+    @admin.display(description="ระยะเวลา")
+    def duration_display(self, obj):
+        return self._serialize_attendance(obj)["duration"]
+
+    @admin.display(description="สถานะ")
+    def attendance_status_display(self, obj):
+        status = self._serialize_attendance(obj)
+        return format_html(
+            '<span class="attendance-badge attendance-badge--{}">{}</span>',
+            status["status"],
+            status["status_label"],
+        )
 
     def has_add_permission(self, request):
-        # เซสชันถูกสร้างโดยระบบติดตามวิดีโออัตโนมัติเท่านั้น ไม่ควรเพิ่มเองด้วยมือ
+        # ระบบบันทึกเซสชันจากการเข้าเรียนบนเว็บไซต์ จึงไม่ควรสร้างรายการด้วยมือ
         return False
+
+
+class AttendanceChangeList(ChangeList):
+    FILTER_PARAMS = {"status", "date_from", "date_to"}
+
+    def get_filters_params(self, params=None):
+        filter_params = super().get_filters_params(params)
+        for key in self.FILTER_PARAMS:
+            filter_params.pop(key, None)
+        return filter_params
 
 
 def _course_catalog_app_list(self, request, app_label=None):

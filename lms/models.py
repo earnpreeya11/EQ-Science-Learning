@@ -126,7 +126,7 @@ class Period(models.Model):
     class LearningFormat(models.TextChoices):
         ONLINE = "online", "Online"
         ONSITE = "onsite", "Onsite"
-        VIDEO = "video", "วิดีโอ"
+        VIDEO = "video", "ลา (Video)"
 
     level = models.ForeignKey(Level, verbose_name="เลเวล", on_delete=models.CASCADE, related_name="periods")
     number = models.PositiveIntegerField(
