@@ -9,8 +9,8 @@ admin.py — ระบบหลังบ้านแอดมิน (Full Contro
     - CourseLevelAccess             : ปลดล็อก/ล็อกเลเวล (มี action ปลดล็อกทีละหลายรายการ)
     - LearningSession                : ตรวจสอบประวัติการเข้าเรียน (ระบบสร้างให้อัตโนมัติ)
 """
-from types import MethodType
 from datetime import datetime
+from types import MethodType
 
 from django import forms
 from django.contrib import admin
@@ -23,12 +23,11 @@ from django.contrib.admin.views.main import ChangeList
 from django.core.paginator import Paginator
 from django.core.exceptions import PermissionDenied
 from django.db.models import Case, IntegerField, Q, Value, When
-from django.http import HttpResponseRedirect, JsonResponse
+from django.http import HttpResponseNotAllowed, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import path, reverse
 from django.utils.html import format_html
 from django.utils import timezone
-from django.views.decorators.http import require_GET
 
 from .throttle import login_throttle
 
@@ -713,8 +712,9 @@ class LearningSessionAdmin(admin.ModelAdmin):
                 )
         return queryset
 
-    @require_GET
     def attendance_feed(self, request):
+        if request.method != "GET":
+            return HttpResponseNotAllowed(["GET"])
         if not self.has_view_or_change_permission(request):
             raise PermissionDenied
         self._set_attendance_filters(request)
