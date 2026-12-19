@@ -584,9 +584,43 @@ class CourseAdminOrganizationTests(TestCase):
         self.assertEqual(response.status_code, 404)
 
     def test_course_and_period_sections_are_not_duplicated(self):
-        course = Course.objects.create(name="Admin course", slug="admin-course")
+        next_course_number = (
+            Course.objects.order_by("-course_number").values_list("course_number", flat=True).first() or 0
+        ) + 1
+        earlier_course = Course.objects.create(
+            name="Earlier course",
+            slug="earlier-course",
+            course_number=next_course_number,
+        )
+        course = Course.objects.create(
+            name="Admin course",
+            slug="admin-course",
+            course_number=next_course_number + 1,
+        )
         level = Level.objects.create(course=course, category=Level.Category.BASIC, code="L1.1")
-        Period.objects.create(level=level, number=1, title="Lesson")
+        earlier_level = Level.objects.create(
+            course=earlier_course,
+            category=Level.Category.BASIC,
+            code="L1.1",
+        )
+        Period.objects.create(
+            level=level,
+            number=1,
+            title="Matching lesson",
+            learning_format=Period.LearningFormat.ONLINE,
+        )
+        Period.objects.create(
+            level=level,
+            number=2,
+            title="Different number",
+            learning_format=Period.LearningFormat.ONSITE,
+        )
+        Period.objects.create(
+            level=earlier_level,
+            number=1,
+            title="Different course",
+            learning_format=Period.LearningFormat.ONLINE,
+        )
         admin_user = User.objects.create_superuser(
             username="catalog-admin",
             password="test-password",
@@ -612,8 +646,29 @@ class CourseAdminOrganizationTests(TestCase):
 
         period_list = self.client.get(reverse("admin:lms_period_changelist"))
         self.assertEqual(period_list.status_code, 200)
-        self.assertContains(period_list, f"{course.course_number}. Admin course")
-        self.assertContains(period_list, "คาบที่ 1")
+        self.assertContains(period_list, "เลือกคาบเรียน")
+        self.assertContains(period_list, "lms/css/admin_period_filter.css")
+        self.assertNotContains(period_list, "Matching lesson")
+        self.assertNotContains(period_list, 'class="action-checkbox"')
+        html = period_list.content.decode()
+        self.assertLess(
+            html.index(f"{earlier_course.course_number}. Earlier course"),
+            html.index(f"{course.course_number}. Admin course"),
+        )
+
+        filtered_periods = self.client.get(
+            reverse("admin:lms_period_changelist"),
+            {
+                "apply": "1",
+                "course_id": str(course.pk),
+                "number": "1",
+                "learning_format": Period.LearningFormat.ONLINE,
+            },
+        )
+        self.assertEqual(filtered_periods.status_code, 200)
+        self.assertContains(filtered_periods, "Matching lesson")
+        self.assertNotContains(filtered_periods, "Different number")
+        self.assertNotContains(filtered_periods, "Different course")
 
 
 class CourseCatalogTests(TestCase):

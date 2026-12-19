@@ -1,0 +1,59 @@
+.period-filter {
+  margin-bottom: 20px;
+  padding: 18px;
+  background: var(--body-bg, #fff);
+  border: 1px solid var(--border-color, #ccc);
+}
+
+.period-filter h2 {
+  margin: 0 0 16px;
+  font-size: 16px;
+}
+
+.period-filter__form {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.4fr) minmax(150px, 1fr) minmax(170px, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.period-filter__field {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.period-filter__field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+}
+
+.period-filter__confirm {
+  min-height: 36px;
+  padding: 6px 20px;
+  color: #fff;
+  background: #f28c28;
+  border: 0;
+  cursor: pointer;
+}
+
+.period-filter__confirm:hover {
+  background: #d97706;
+}
+
+.period-filter__results {
+  overflow-x: auto;
+}
+
+@media (max-width: 800px) {
+  .period-filter__form {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .period-filter__form {
+    grid-template-columns: 1fr;
+  }
+}

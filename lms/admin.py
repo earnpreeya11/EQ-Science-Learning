@@ -261,18 +261,81 @@ class CourseAdmin(admin.ModelAdmin):
 
 @admin.register(Period)
 class PeriodAdmin(admin.ModelAdmin):
-    """ทะเบียนคาบเรียน ใช้ค้นหาและแก้ไขคาบเรียนทั้งหมดจากส่วนเดียว"""
+    """ทะเบียนคาบเรียนพร้อมตัวกรองคอร์ส คาบ และรูปแบบการเรียน"""
 
+    change_list_template = "admin/lms/period/change_list.html"
     list_display = ["level", "number", "title", "learning_format", "has_material_display"]
-    list_filter = ["level__course", "level__category"]
+    list_filter = []
     search_fields = ["title", "level__code", "level__course__name"]
     ordering = ["level__course__course_number", "level__code", "number"]
     autocomplete_fields = ["level"]
     fields = ["level", "number", "title", "description", "learning_format", "material_file"]
+    actions = None
+
+    def get_changelist(self, request, **kwargs):
+        return PeriodChangeList
+
+    def get_queryset(self, request):
+        queryset = super().get_queryset(request).select_related("level", "level__course")
+        filter_params = getattr(request, "_period_admin_filters", None)
+        if filter_params is None:
+            return queryset
+
+        if filter_params.get("apply") != "1":
+            return queryset.none()
+
+        course_id = filter_params.get("course_id", "")
+        period_number = filter_params.get("number", "")
+        learning_format = filter_params.get("learning_format", "")
+        valid_numbers = {str(number) for number in range(1, 13)}
+        valid_formats = {choice for choice, _ in Period.LearningFormat.choices}
+
+        if not course_id.isdecimal():
+            return queryset.none()
+        if period_number and period_number not in valid_numbers:
+            return queryset.none()
+        if learning_format and learning_format not in valid_formats:
+            return queryset.none()
+
+        queryset = queryset.filter(level__course_id=course_id)
+        if period_number:
+            queryset = queryset.filter(number=period_number)
+        if learning_format:
+            queryset = queryset.filter(learning_format=learning_format)
+        return queryset
+
+    def changelist_view(self, request, extra_context=None):
+        filter_params = request.GET.copy()
+        request._period_admin_filters = filter_params
+        context = {
+            **(extra_context or {}),
+            "picker_courses": Course.objects.order_by("course_number", "name"),
+            "period_numbers": range(1, 13),
+            "learning_formats": [
+                (Period.LearningFormat.ONSITE, Period.LearningFormat.ONSITE.label),
+                (Period.LearningFormat.ONLINE, Period.LearningFormat.ONLINE.label),
+                (Period.LearningFormat.VIDEO, Period.LearningFormat.VIDEO.label),
+            ],
+            "selected_course_id": filter_params.get("course_id", ""),
+            "selected_period_number": filter_params.get("number", ""),
+            "selected_learning_format": filter_params.get("learning_format", ""),
+            "show_period_results": filter_params.get("apply") == "1",
+        }
+        return super().changelist_view(request, extra_context=context)
 
     @admin.display(description="มีไฟล์ประกอบ", boolean=True)
     def has_material_display(self, obj):
         return bool(obj.material_file)
+
+
+class PeriodChangeList(ChangeList):
+    FILTER_PARAMS = {"apply", "course_id", "number", "learning_format"}
+
+    def get_filters_params(self, params=None):
+        filter_params = super().get_filters_params(params)
+        for key in self.FILTER_PARAMS:
+            filter_params.pop(key, None)
+        return filter_params
 
 
 # =========================================================================
