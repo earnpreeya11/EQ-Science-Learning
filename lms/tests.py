@@ -1,4 +1,5 @@
 import tempfile
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -7,6 +8,7 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from .models import (
     Course,
@@ -669,6 +671,92 @@ class CourseAdminOrganizationTests(TestCase):
         self.assertContains(filtered_periods, "Matching lesson")
         self.assertNotContains(filtered_periods, "Different number")
         self.assertNotContains(filtered_periods, "Different course")
+
+
+class AttendanceAdminTests(TestCase):
+    def setUp(self):
+        course = Course.objects.create(name="Attendance course", slug="attendance-course")
+        level = Level.objects.create(course=course, category=Level.Category.BASIC, code="L1.1")
+        self.period = Period.objects.create(level=level, number=5)
+        student_user = User.objects.create_user(
+            username="attendance-student",
+            password="test-password",
+            first_name="Nattaporn",
+            last_name="Jaidee",
+        )
+        self.student = StudentProfile.objects.create(user=student_user, student_code="ATTEND01")
+        admin_user = User.objects.create_superuser(
+            username="attendance-admin",
+            password="test-password",
+            email="admin@example.test",
+        )
+        self.client.force_login(admin_user)
+
+    def create_session(self, status, stop_datetime=None):
+        session = LearningSession.objects.create(student=self.student, period=self.period)
+        session.status = status
+        if stop_datetime is not None:
+            session.stop_datetime = stop_datetime
+        session.save(update_fields=["status", "stop_datetime"])
+        return session
+
+    def test_attendance_admin_displays_real_sessions_and_auto_refresh_controls(self):
+        active = self.create_session(LearningSession.Status.NOT_SUCCESS)
+        completed = self.create_session(LearningSession.Status.SUCCESS, timezone.now())
+        interrupted = self.create_session(
+            LearningSession.Status.NOT_SUCCESS,
+            timezone.now(),
+        )
+        older = self.create_session(
+            LearningSession.Status.SUCCESS,
+            timezone.now() - timedelta(days=2),
+        )
+        LearningSession.objects.filter(pk=older.pk).update(
+            start_datetime=timezone.now() - timedelta(days=2)
+        )
+
+        response = self.client.get(reverse("admin:lms_learningsession_changelist"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "โหมดอัตโนมัติ:")
+        self.assertContains(response, "เปิดใช้งาน")
+        self.assertContains(response, "ค้นหาชื่อนักเรียน")
+        self.assertContains(response, "สถานะ: ทั้งหมด")
+        self.assertContains(response, "data-feed-url=")
+        self.assertContains(response, "Nattaporn Jaidee")
+        self.assertContains(response, "กำลังเรียน")
+        self.assertContains(response, "เรียนจบแล้ว")
+        self.assertContains(response, "หยุดก่อนจบ")
+        self.assertNotContains(response, f'data-session-id="{older.pk}"')
+        self.assertContains(response, f'data-session-id="{active.pk}"')
+        self.assertContains(response, f'data-session-id="{completed.pk}"')
+        self.assertContains(response, f'data-session-id="{interrupted.pk}"')
+
+    def test_attendance_feed_applies_search_status_and_date_filters(self):
+        completed = self.create_session(LearningSession.Status.SUCCESS, timezone.now())
+        active = self.create_session(LearningSession.Status.NOT_SUCCESS)
+        feed_url = reverse("admin:lms_learningsession_feed")
+        today = timezone.localdate().isoformat()
+
+        response = self.client.get(
+            feed_url,
+            {
+                "q": "Nattaporn",
+                "status": "completed",
+                "date_from": today,
+                "date_to": today,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["total"], 1)
+        self.assertEqual([row["id"] for row in payload["rows"]], [completed.pk])
+        self.assertEqual(payload["rows"][0]["status_label"], "เรียนจบแล้ว")
+        self.assertNotIn(active.pk, [row["id"] for row in payload["rows"]])
+
+    def test_video_learning_format_uses_requested_label(self):
+        self.assertEqual(dict(Period.LearningFormat.choices)["video"], "ลา (Video)")
 
 
 class CourseCatalogTests(TestCase):

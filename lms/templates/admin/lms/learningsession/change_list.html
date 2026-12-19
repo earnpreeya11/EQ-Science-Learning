@@ -1,0 +1,115 @@
+{% extends "admin/change_list.html" %}
+{% load admin_list static %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'lms/css/admin_attendance.css' %}">
+{% endblock %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <script src="{% static 'lms/js/admin_attendance.js' %}" defer></script>
+{% endblock %}
+
+{% block search %}{% endblock %}
+{% block filters %}{% endblock %}
+
+{% block content %}
+  <div id="content-main" class="attendance-page">
+    <header class="attendance-page__header">
+      <div>
+        <h1>บันทึกการเข้าเรียน</h1>
+        <p>ระบบบันทึกเวลาโดยอัตโนมัติเมื่อผู้เรียนเข้าและออกจากคาบเรียน</p>
+      </div>
+      <div class="attendance-mode" role="status" aria-label="โหมดอัตโนมัติเปิดใช้งาน">
+        <span class="attendance-mode__dot" aria-hidden="true"></span>
+        <span>โหมดอัตโนมัติ: <strong>เปิดใช้งาน</strong></span>
+      </div>
+    </header>
+
+    <form method="get" action="" class="attendance-filters">
+      <label class="attendance-filters__search">
+        <span>ค้นหานักเรียนหรือคอร์สเรียน</span>
+        <input type="search" name="q" value="{{ attendance_filters.query }}" placeholder="ค้นหาชื่อนักเรียน / รหัส / คอร์สเรียน">
+      </label>
+      <label>
+        <span>สถานะ</span>
+        <select name="status">
+          <option value="all"{% if attendance_filters.status == "all" %} selected{% endif %}>สถานะ: ทั้งหมด</option>
+          <option value="in_progress"{% if attendance_filters.status == "in_progress" %} selected{% endif %}>กำลังเรียน</option>
+          <option value="completed"{% if attendance_filters.status == "completed" %} selected{% endif %}>เรียนจบแล้ว</option>
+          <option value="interrupted"{% if attendance_filters.status == "interrupted" %} selected{% endif %}>หยุดก่อนจบ</option>
+        </select>
+      </label>
+      <label>
+        <span>ตั้งแต่วันที่</span>
+        <input type="date" name="date_from" value="{{ attendance_filters.date_from }}">
+      </label>
+      <label>
+        <span>ถึงวันที่</span>
+        <input type="date" name="date_to" value="{{ attendance_filters.date_to }}">
+      </label>
+      <button type="submit">ค้นหา</button>
+    </form>
+
+    {% if attendance_filters.error %}
+      <p class="attendance-message--error" role="alert">{{ attendance_filters.error }}</p>
+    {% endif %}
+
+    <div class="attendance-results">
+      <p class="attendance-results__count" id="attendance-result-count" aria-live="polite">
+        แสดง {{ attendance_rows|length }} จาก {{ attendance_total }} รายการ (อัปเดตอัตโนมัติทุก 10 วินาที)
+      </p>
+      <div class="attendance-table-wrap">
+        <table class="attendance-table" id="attendance-table" data-feed-url="{{ attendance_feed_url }}">
+          <thead>
+            <tr>
+              <th scope="col">เลขประจำตัว</th>
+              <th scope="col">ชื่อนักเรียน</th>
+              <th scope="col">คอร์สเรียน / เลเวล</th>
+              <th scope="col">คาบที่</th>
+              <th scope="col">เวลาเริ่ม</th>
+              <th scope="col">เวลาเสร็จสิ้น</th>
+              <th scope="col">ระยะเวลา</th>
+              <th scope="col">สถานะ</th>
+            </tr>
+          </thead>
+          <tbody id="attendance-rows">
+            {% for row in attendance_rows %}
+              <tr data-session-id="{{ row.id }}" data-status="{{ row.status }}" data-start-iso="{{ row.start_iso }}" data-active="{% if row.status == 'in_progress' %}true{% else %}false{% endif %}">
+                <td data-field="student_code">{{ row.student_code }}</td>
+                <td data-field="student_name">{{ row.student_name }}</td>
+                <td data-field="course_level">
+                  <strong>{{ row.course_name }}</strong><br>
+                  <span class="attendance-table__muted">{{ row.level_name }}</span>
+                </td>
+                <td data-field="period_number">คาบ {{ row.period_number }}</td>
+                <td data-field="start_time">{{ row.start_time }}</td>
+                <td data-field="stop_time">{% if row.stop_time %}{{ row.stop_time }}{% else %}—{% endif %}</td>
+                <td data-field="duration" class="attendance-duration">{% if row.status == "in_progress" %}กำลังนับ…{% else %}{{ row.duration }}{% endif %}</td>
+                <td data-field="status"><span class="attendance-badge attendance-badge--{{ row.status }}">{{ row.status_label }}</span></td>
+              </tr>
+            {% empty %}
+              <tr class="attendance-table__empty">
+                <td colspan="8">ไม่พบรายการเข้าเรียนในช่วงวันที่และตัวกรองที่เลือก</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if cl and cl.paginator.num_pages > 1 %}
+        {% pagination cl %}
+      {% endif %}
+    </div>
+
+    <div class="attendance-toast" id="attendance-toast" role="status" aria-live="polite" aria-atomic="true" hidden>
+      <span class="attendance-toast__icon" aria-hidden="true">✓</span>
+      <div>
+        <strong class="attendance-toast__title"></strong>
+        <span class="attendance-toast__detail"></span>
+        <span class="attendance-toast__time"></span>
+      </div>
+      <button type="button" class="attendance-toast__close" aria-label="ปิดการแจ้งเตือน">×</button>
+    </div>
+  </div>
+{% endblock %}

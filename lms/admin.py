@@ -28,6 +28,7 @@ from django.shortcuts import get_object_or_404
 from django.urls import path, reverse
 from django.utils.html import format_html
 from django.utils import timezone
+from django.views.decorators.http import require_GET
 
 from .throttle import login_throttle
 
@@ -712,6 +713,7 @@ class LearningSessionAdmin(admin.ModelAdmin):
                 )
         return queryset
 
+    @require_GET
     def attendance_feed(self, request):
         if not self.has_view_or_change_permission(request):
             raise PermissionDenied
@@ -721,7 +723,8 @@ class LearningSessionAdmin(admin.ModelAdmin):
             request,
             include_search=True,
         ).order_by("-start_datetime", "-pk")
-        rows = [self._serialize_attendance(session) for session in queryset[: self.list_per_page]]
+        page = Paginator(queryset, self.list_per_page).get_page(request.GET.get("p", "1"))
+        rows = [self._serialize_attendance(session) for session in page.object_list]
         return JsonResponse(
             {
                 "rows": rows,
